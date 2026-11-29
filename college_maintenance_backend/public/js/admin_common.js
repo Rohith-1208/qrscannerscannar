@@ -137,8 +137,20 @@ async function handleLogout() {
   window.location.href = `${APP_BASE_PATH}/admin/login`;
 }
 
+function openModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.add('active');
+}
+
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.remove('active');
+}
+
 // Expose globally on window
 window.getAppBasePath = getAppBasePath;
 window.authFetch = authFetch;
 window.renderSidebar = renderSidebar;
 window.handleLogout = handleLogout;
+window.openModal = openModal;
+window.closeModal = closeModal;
