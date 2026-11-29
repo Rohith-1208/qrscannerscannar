@@ -7,9 +7,9 @@ class AppConstants {
   static const String appVersion = '1.0.0';
 
   // Default Backend URL:
-  // - Default set to local Wi-Fi IP so physical Android phones connect immediately
-  // - For Android Emulator: Change via Settings gear to http://10.0.2.2:8000
-  static const String defaultBaseUrl = 'http://10.200.232.10:8000';
+  // - Hosted production URL on sacasai.in
+  // - Can also be changed via in-app Settings gear
+  static const String defaultBaseUrl = 'https://sacasai.in/service-engineer';
 
   // Business Rules
   static const double permittedRadiusMetres = 50.0;

@@ -4,9 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Manage Inspection Checklists - College Maintenance</title>
-  <link rel="stylesheet" href="/assets/css/style.css">
-  <script src="/assets/js/app.js"></script>
-  <script src="/js/admin_common.js"></script>
+  <script>
+    function getAppBasePath() {
+      const p = window.location.pathname;
+      const match = p.match(/^(\/(?:service-engineer|service_engineer))/i);
+      if (match) return match[1];
+      const generic = p.match(/^(\/[^\/]+)\/(admin|api|public|college_maintenance_backend)/i);
+      if (generic && !['/admin', '/api', '/public', '/assets', '/js'].includes(generic[1].toLowerCase())) {
+        return generic[1];
+      }
+      return '';
+    }
+    const APP_BASE_PATH = getAppBasePath();
+    document.write('<link rel="stylesheet" href="' + APP_BASE_PATH + '/assets/css/style.css">');
+    document.write('<script src="' + APP_BASE_PATH + '/assets/js/app.js"><\/script>');
+    document.write('<script src="' + APP_BASE_PATH + '/js/admin_common.js"><\/script>');
+  </script>
   <style>
     .category-pills {
       display: flex;

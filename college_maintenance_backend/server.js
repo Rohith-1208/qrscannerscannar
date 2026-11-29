@@ -19,49 +19,56 @@ app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static frontend assets for Admin Web Dashboard
-app.use(express.static(path.join(__dirname, 'public')));
-app.use('/assets', express.static(path.join(__dirname, 'assets')));
+// Subdirectory prefixes supported for flexible reverse-proxy deployments
+const SUBDIR_PREFIXES = ['', '/service-engineer', '/service_engineer'];
 
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/systems', systemRoutes);
-app.use('/api/qr', qrRoutes);
-app.use('/api/agents', agentRoutes);
-app.use('/api/maintenance', maintenanceRoutes);
-app.use('/api/checklist', checklistRoutes);
+SUBDIR_PREFIXES.forEach(prefix => {
+  // Static Assets
+  app.use(prefix + '/assets', express.static(path.join(__dirname, 'assets')));
+  app.use(prefix + '/js', express.static(path.join(__dirname, 'public', 'js')));
+  app.use(prefix, express.static(path.join(__dirname, 'public')));
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
-    app: config.APP_NAME,
-    version: config.APP_VERSION,
-    timestamp: new Date().toISOString(),
+  // API Routes
+  app.use(prefix + '/api/auth', authRoutes);
+  app.use(prefix + '/api/systems', systemRoutes);
+  app.use(prefix + '/api/qr', qrRoutes);
+  app.use(prefix + '/api/agents', agentRoutes);
+  app.use(prefix + '/api/maintenance', maintenanceRoutes);
+  app.use(prefix + '/api/checklist', checklistRoutes);
+
+  // Health check endpoint
+  app.get(prefix + '/api/health', (req, res) => {
+    res.json({
+      status: 'online',
+      app: config.APP_NAME,
+      version: config.APP_VERSION,
+      prefix: prefix || '/',
+      timestamp: new Date().toISOString(),
+    });
   });
-});
 
-// Admin Dashboard SPA fallback
-app.get(['/', '/admin', '/admin/login'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'login.html'));
-});
-app.get('/admin/dashboard', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
-});
-app.get('/admin/systems', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'systems.html'));
-});
-app.get('/admin/agents', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'agents.html'));
-});
-app.get('/admin/reports', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'reports.html'));
-});
-app.get('/admin/checklists', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'checklists.html'));
-});
-app.get('/admin/qr-print', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'qr_print.html'));
+  // Admin Dashboard routes
+  app.get([prefix + '/', prefix + '/admin', prefix + '/admin/login'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'login.html'));
+  });
+  app.get(prefix + '/admin/dashboard', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+  });
+  app.get(prefix + '/admin/systems', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'systems.html'));
+  });
+  app.get(prefix + '/admin/agents', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'agents.html'));
+  });
+  app.get(prefix + '/admin/reports', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'reports.html'));
+  });
+  app.get(prefix + '/admin/checklists', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'checklists.html'));
+  });
+  app.get(prefix + '/admin/qr-print', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'qr_print.html'));
+  });
 });
 
 // Error handling middleware

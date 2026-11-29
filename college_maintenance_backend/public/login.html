@@ -4,7 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>College Admin Login - Equipment Maintenance Management</title>
-  <link rel="stylesheet" href="/assets/css/style.css">
+  <script>
+    function getAppBasePath() {
+      const p = window.location.pathname;
+      const match = p.match(/^(\/(?:service-engineer|service_engineer))/i);
+      if (match) return match[1];
+      const generic = p.match(/^(\/[^\/]+)\/(admin|api|public|college_maintenance_backend)/i);
+      if (generic && !['/admin', '/api', '/public', '/assets', '/js'].includes(generic[1].toLowerCase())) {
+        return generic[1];
+      }
+      return '';
+    }
+    const APP_BASE_PATH = getAppBasePath();
+    document.write('<link rel="stylesheet" href="' + APP_BASE_PATH + '/assets/css/style.css">');
+  </script>
 </head>
 <body class="login-body">
   <div class="login-card">
@@ -40,7 +53,7 @@
   <script>
     // If already logged in, redirect
     if (localStorage.getItem('admin_token')) {
-      window.location.href = '/admin/dashboard';
+      window.location.href = `${APP_BASE_PATH}/admin/dashboard`;
     }
 
     const form = document.getElementById('loginForm');
@@ -54,7 +67,7 @@
       submitBtn.innerText = 'Signing In...';
 
       try {
-        const res = await fetch('/api/auth/admin-login', {
+        const res = await fetch(`${APP_BASE_PATH}/api/auth/admin-login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -67,7 +80,7 @@
         if (data.success && data.token) {
           localStorage.setItem('admin_token', data.token);
           localStorage.setItem('admin_user', JSON.stringify(data.admin));
-          window.location.href = '/admin/dashboard';
+          window.location.href = `${APP_BASE_PATH}/admin/dashboard`;
         } else {
           alertBox.innerText = data.error || 'Authentication failed.';
           alertBox.style.display = 'block';
