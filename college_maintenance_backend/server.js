@@ -10,6 +10,7 @@ const systemRoutes = require('./routes/systemRoutes');
 const qrRoutes = require('./routes/qrRoutes');
 const agentRoutes = require('./routes/agentRoutes');
 const maintenanceRoutes = require('./routes/maintenanceRoutes');
+const checklistRoutes = require('./routes/checklistRoutes');
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use('/api/systems', systemRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/agents', agentRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
+app.use('/api/checklist', checklistRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -54,6 +56,9 @@ app.get('/admin/agents', (req, res) => {
 });
 app.get('/admin/reports', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'reports.html'));
+});
+app.get('/admin/checklists', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'checklists.html'));
 });
 app.get('/admin/qr-print', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'qr_print.html'));

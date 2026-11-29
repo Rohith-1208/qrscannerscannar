@@ -77,6 +77,7 @@ class ApiService {
     required double gpsAccuracy,
     required String qrSignature,
     required int qrVersion,
+    bool isMocked = false,
   }) async {
     try {
       final Uri uri = Uri.parse('$_baseUrl/api/maintenance/verify-location.php');
@@ -87,6 +88,7 @@ class ApiService {
         'gps_accuracy': gpsAccuracy,
         'qr_signature': qrSignature,
         'qr_version': qrVersion,
+        'is_mocked': isMocked,
       };
       if (agentAltitude != null) {
         bodyMap['agent_altitude'] = agentAltitude;
@@ -96,6 +98,37 @@ class ApiService {
         uri,
         headers: _headers(),
         body: jsonEncode(bodyMap),
+      ).timeout(const Duration(seconds: 12));
+
+      final dynamic data = jsonDecode(res.body);
+      return data is Map<String, dynamic> ? data : {'success': false, 'error': 'Invalid response'};
+    } catch (e) {
+      return {'success': false, 'error': _formatNetworkError(e)};
+    }
+  }
+
+  // 3b. Report Security Violation (Mock GPS / Tampered Payload)
+  static Future<Map<String, dynamic>> reportSecurityViolation({
+    required String violationType,
+    required String details,
+    required double agentLatitude,
+    required double agentLongitude,
+    bool isMocked = true,
+    String? systemId,
+  }) async {
+    try {
+      final Uri uri = Uri.parse('$_baseUrl/api/maintenance/report-security-violation.php');
+      final http.Response res = await http.post(
+        uri,
+        headers: _headers(),
+        body: jsonEncode({
+          'violation_type': violationType,
+          'details': details,
+          'agent_latitude': agentLatitude,
+          'agent_longitude': agentLongitude,
+          'is_mocked': isMocked,
+          'system_id': systemId,
+        }),
       ).timeout(const Duration(seconds: 12));
 
       final dynamic data = jsonDecode(res.body);

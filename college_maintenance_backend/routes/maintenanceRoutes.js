@@ -40,9 +40,47 @@ async function getChecklistQuestions(req, res) {
   }
 }
 
+// Helper to record security violations and enforce 3-strike lockout
+async function recordSecurityViolation(agentId, systemId, violationType, details, lat, lon, isMocked) {
+  try {
+    const [agents] = await pool.execute(`SELECT agent_id, name, violation_count, status FROM agents WHERE agent_id = ? LIMIT 1`, [agentId]);
+    if (agents.length === 0) return { strikeNumber: 1, accountBlocked: false };
+
+    const currentCount = parseInt(agents[0].violation_count || 0, 10);
+    const strikeNumber = currentCount + 1;
+    const accountBlocked = strikeNumber >= 3;
+
+    await pool.execute(
+      `INSERT INTO security_violations (agent_id, system_id, violation_type, details, agent_latitude, agent_longitude, is_mocked, strike_number, account_blocked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [agentId, systemId || null, violationType, details, lat || null, lon || null, isMocked ? 1 : 0, strikeNumber, accountBlocked ? 1 : 0]
+    );
+
+    if (accountBlocked) {
+      await pool.execute(
+        `UPDATE agents SET status = 'blocked', violation_count = ?, blocked_at = NOW(), block_reason = ? WHERE agent_id = ?`,
+        [strikeNumber, `${violationType}: ${details}`, agentId]
+      );
+      console.warn(`🚨 [SECURITY LOCKDOWN] Agent '${agentId}' has been BLOCKED after 3 security violations.`);
+    } else {
+      await pool.execute(
+        `UPDATE agents SET violation_count = ? WHERE agent_id = ?`,
+        [strikeNumber, agentId]
+      );
+      console.warn(`⚠️ [SECURITY WARNING] Agent '${agentId}' strike ${strikeNumber}/3 recorded (${violationType}).`);
+    }
+
+    return { strikeNumber, accountBlocked, agentName: agents[0].name };
+  } catch (err) {
+    console.error('[Record Violation Error]', err);
+    return { strikeNumber: 1, accountBlocked: false };
+  }
+}
+
 // POST /api/maintenance/verify-location
 async function verifyLocation(req, res) {
   try {
+    const agentId = req.user?.agent_id;
     const systemId = (req.body.system_id || '').toUpperCase().trim();
     const agentLatitude = parseFloat(req.body.agent_latitude);
     const agentLongitude = parseFloat(req.body.agent_longitude);
@@ -50,9 +88,35 @@ async function verifyLocation(req, res) {
     const gpsAccuracy = parseFloat(req.body.gps_accuracy);
     const qrSignature = (req.body.qr_signature || '').trim();
     const qrVersion = parseInt(req.body.qr_version || 1, 10);
+    const isMocked = Boolean(req.body.is_mocked);
 
     if (!systemId || isNaN(agentLatitude) || isNaN(agentLongitude) || isNaN(gpsAccuracy)) {
       return res.status(400).json({ success: false, error: 'Missing coordinates or system_id.' });
+    }
+
+    // 0. CHECK ILLEGAL: Mock / Fake GPS Detection
+    if (isMocked) {
+      const viol = await recordSecurityViolation(
+        agentId,
+        systemId,
+        'mock_gps',
+        'Mock / Fake GPS application detected on device during verification scan',
+        agentLatitude,
+        agentLongitude,
+        true
+      );
+      return res.json({
+        success: false,
+        verified: false,
+        illegal: true,
+        violation_type: 'mock_gps',
+        strike_number: viol.strikeNumber,
+        max_strikes: 3,
+        account_blocked: viol.accountBlocked,
+        error: viol.accountBlocked
+          ? 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.'
+          : `Security Warning [Attempt ${viol.strikeNumber} of 3]: Illegal activity detected (Fake GPS / Mock Location). Continued violations will permanently lock your account.`
+      });
     }
 
     // 1. Check GPS Accuracy (Rule 7)
@@ -80,7 +144,7 @@ async function verifyLocation(req, res) {
     }
     const system = systems[0];
 
-    // 3. Verify Signature if provided
+    // 3. Verify Signature if provided - CHECK ILLEGAL: Forged QR Code
     if (qrSignature) {
       const sigValid = verifyQrSignature(
         systemId,
@@ -92,7 +156,27 @@ async function verifyLocation(req, res) {
         qrSignature
       );
       if (!sigValid) {
-        return res.status(403).json({ success: false, verified: false, error: 'Invalid or forged QR signature.' });
+        const viol = await recordSecurityViolation(
+          agentId,
+          systemId,
+          'forged_qr',
+          `Invalid or forged digital HMAC signature provided for system ${systemId}`,
+          agentLatitude,
+          agentLongitude,
+          false
+        );
+        return res.json({
+          success: false,
+          verified: false,
+          illegal: true,
+          violation_type: 'forged_qr',
+          strike_number: viol.strikeNumber,
+          max_strikes: 3,
+          account_blocked: viol.accountBlocked,
+          error: viol.accountBlocked
+            ? 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.'
+            : `Security Warning [Attempt ${viol.strikeNumber} of 3]: Illegal activity detected (Forged or Tampered QR Code). Continued violations will permanently lock your account.`
+        });
       }
     }
 
@@ -519,12 +603,45 @@ async function getAllReports(req, res) {
   }
 }
 
+// POST /api/maintenance/report-security-violation
+async function reportSecurityViolationEndpoint(req, res) {
+  try {
+    const agentId = req.user?.agent_id;
+    const systemId = (req.body.system_id || '').toUpperCase().trim();
+    const violationType = (req.body.violation_type || 'mock_gps').trim();
+    const details = (req.body.details || 'Illegal action reported by device sensors').trim();
+    const lat = parseFloat(req.body.agent_latitude || 0);
+    const lon = parseFloat(req.body.agent_longitude || 0);
+    const isMocked = Boolean(req.body.is_mocked);
+
+    const viol = await recordSecurityViolation(agentId, systemId, violationType, details, lat, lon, isMocked);
+
+    return res.json({
+      success: true,
+      illegal: true,
+      violation_type: violationType,
+      strike_number: viol.strikeNumber,
+      max_strikes: 3,
+      account_blocked: viol.accountBlocked,
+      error: viol.accountBlocked
+        ? 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.'
+        : `Security Warning [Attempt ${viol.strikeNumber} of 3]: Illegal activity detected (${violationType}). Continued violations will permanently lock your account.`
+    });
+  } catch (err) {
+    console.error('[Report Security Violation Endpoint Error]', err);
+    return res.status(500).json({ success: false, error: 'Failed to record violation.' });
+  }
+}
+
 // Routes
 router.get('/checklist-questions', requireAuth(), getChecklistQuestions);
 router.get('/checklist-questions.php', requireAuth(), getChecklistQuestions);
 
 router.post('/verify-location', requireAuth('agent'), verifyLocation);
 router.post('/verify-location.php', requireAuth('agent'), verifyLocation);
+
+router.post('/report-security-violation', requireAuth('agent'), reportSecurityViolationEndpoint);
+router.post('/report-security-violation.php', requireAuth('agent'), reportSecurityViolationEndpoint);
 
 router.post('/submit-report', requireAuth('agent'), submitReport);
 router.post('/submit-report.php', requireAuth('agent'), submitReport);

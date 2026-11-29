@@ -10,12 +10,14 @@ class LocationResult {
   final Position? position;
   final String? errorMessage;
   final bool isAccuracyInsufficient;
+  final bool isMocked;
 
   LocationResult({
     required this.isSuccess,
     this.position,
     this.errorMessage,
     this.isAccuracyInsufficient = false,
+    this.isMocked = false,
   });
 }
 
@@ -77,6 +79,7 @@ class LocationService {
       return LocationResult(
         isSuccess: true,
         position: position,
+        isMocked: position.isMocked,
       );
     } catch (e) {
       return LocationResult(

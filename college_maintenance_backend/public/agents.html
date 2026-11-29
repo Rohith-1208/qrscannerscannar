@@ -38,9 +38,10 @@
                     <th>Name</th>
                     <th>Email Address</th>
                     <th>Total Inspections</th>
+                    <th>Security Strikes</th>
                     <th>Account Status</th>
                     <th>Registered On</th>
-                    <th>Actions</th>
+                    <th style="text-align: right;">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="agentsTableBody">
@@ -88,6 +89,37 @@
     </div>
   </div>
 
+  <!-- MODAL: Security Violations Audit -->
+  <div id="violationsModal" class="modal-overlay">
+    <div class="modal-card" style="max-width: 800px; width: 90%;">
+      <div class="modal-header" style="background: #fef2f2; border-bottom: 1px solid #fecaca;">
+        <h3 id="violationsModalTitle" style="color: #991b1b;">Security Violations Audit Log</h3>
+        <button class="modal-close" onclick="closeModal('violationsModal')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 0;">
+        <div class="table-responsive">
+          <table class="data-table" style="margin: 0;">
+            <thead>
+              <tr style="background: #fff1f2;">
+                <th style="width: 100px;">Strike</th>
+                <th>Violation Type & Reason</th>
+                <th>Target System</th>
+                <th>Device Coordinates</th>
+                <th>Recorded At</th>
+              </tr>
+            </thead>
+            <tbody id="violationsTableBody">
+              <tr><td colspan="5" style="text-align: center; padding: 20px;">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('violationsModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     renderSidebar('agents');
 
@@ -99,29 +131,117 @@
       const tbody = document.getElementById('agentsTableBody');
 
       if (agents.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #64748b; padding: 30px;">No service agents registered yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #64748b; padding: 30px;">No service agents registered yet.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = agents.map(a => `
-        <tr>
-          <td><b style="color: var(--primary);">${a.agent_id}</b></td>
-          <td><b>${a.name}</b></td>
-          <td>${a.email}</td>
-          <td><span style="font-weight: 600; color: var(--accent);">${a.total_reports || 0} reports</span></td>
-          <td>
-            ${a.status === 'active'
-              ? '<span class="badge badge-active">Active</span>'
-              : '<span class="badge badge-inactive">Inactive</span>'}
-          </td>
-          <td>${(a.created_at || '').substring(0, 10)}</td>
-          <td>
-            <button class="btn btn-secondary btn-sm" onclick="toggleAgentStatus('${a.agent_id}', '${a.status === 'active' ? 'inactive' : 'active'}')">
-              ${a.status === 'active' ? 'Deactivate' : 'Activate'}
-            </button>
-          </td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = agents.map(a => {
+        const isBlocked = a.status === 'blocked' || (a.violation_count >= 3);
+        const strikes = a.violation_count || 0;
+
+        return `
+          <tr style="${isBlocked ? 'background: #fff5f5;' : ''}">
+            <td><b style="color: var(--primary);">${a.agent_id}</b></td>
+            <td>
+              <b>${escapeHtml(a.name)}</b>
+              ${isBlocked && a.block_reason ? `<br><small style="color: #dc2626; font-size: 11px;">⚠️ ${escapeHtml(a.block_reason)}</small>` : ''}
+            </td>
+            <td>${escapeHtml(a.email)}</td>
+            <td><span style="font-weight: 600; color: var(--accent);">${a.total_reports || 0} reports</span></td>
+            <td>
+              ${strikes >= 3 ? 
+                `<span class="badge" style="background: #fef2f2; color: #dc2626; font-weight: 700; border: 1px solid #f87171;">🚫 ${strikes}/3 (Lockout)</span>` :
+                strikes > 0 ?
+                `<span class="badge" style="background: #fffbeb; color: #d97706; font-weight: 700; border: 1px solid #fcd34d;">⚠️ ${strikes}/3 Warning</span>` :
+                '<span class="badge" style="background: #ecfdf5; color: #059669;">0 Strikes</span>'}
+            </td>
+            <td>
+              ${isBlocked
+                ? '<span class="badge" style="background: #dc2626; color: white; font-weight: 700;">BLOCKED</span>'
+                : a.status === 'active'
+                ? '<span class="badge badge-active">Active</span>'
+                : '<span class="badge badge-inactive">Inactive</span>'}
+            </td>
+            <td>${(a.created_at || '').substring(0, 10)}</td>
+            <td style="text-align: right;">
+              <div style="display: inline-flex; gap: 6px;">
+                ${isBlocked ? `
+                  <button class="btn btn-sm" style="background: #16a34a; color: white; font-weight: 700;" onclick="handleUnblockAgent('${a.agent_id}', '${escapeHtml(a.name)}')">
+                    Unblock Agent 🔓
+                  </button>
+                ` : `
+                  <button class="btn btn-secondary btn-sm" onclick="toggleAgentStatus('${a.agent_id}', '${a.status === 'active' ? 'inactive' : 'active'}')">
+                    ${a.status === 'active' ? 'Deactivate' : 'Activate'}
+                  </button>
+                `}
+                ${strikes > 0 ? `
+                  <button class="btn btn-secondary btn-sm" onclick="showViolationsModal('${a.agent_id}', '${escapeHtml(a.name)}')">
+                    Log 🛡️
+                  </button>
+                ` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function handleUnblockAgent(agentId, agentName) {
+      if (!confirm(`Are you sure you want to unblock technician "${agentName}" (${agentId})?\n\nThis will reset their violation count to 0 and restore full app access.`)) return;
+
+      const res = await authFetch('/api/agents/unblock', {
+        method: 'POST',
+        body: JSON.stringify({ agent_id: agentId })
+      });
+
+      if (res && res.success) {
+        alert(res.message || 'Agent unblocked successfully!');
+        loadAgents();
+      } else {
+        alert(res?.error || 'Failed to unblock agent.');
+      }
+    }
+
+    async function showViolationsModal(agentId, agentName) {
+      document.getElementById('violationsModalTitle').innerText = `Security Violations: ${agentName} (${agentId})`;
+      const tbody = document.getElementById('violationsTableBody');
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 20px;">Loading violation audit trail...</td></tr>';
+      openModal('violationsModal');
+
+      const res = await authFetch(`/api/agents/violations?agent_id=${encodeURIComponent(agentId)}`);
+      if (res && res.success) {
+        const viols = res.violations || [];
+        if (viols.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #64748b;">No security violations recorded for this agent.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = viols.map(v => `
+          <tr>
+            <td style="font-weight: 700; color: #dc2626;">Strike #${v.strike_number}</td>
+            <td>
+              <b style="color: #b91c1c;">${v.violation_type === 'mock_gps' ? '📱 Fake GPS / Mock Location' : '🔑 Forged / Tampered QR'}</b><br>
+              <small style="color: #64748b;">${escapeHtml(v.details)}</small>
+            </td>
+            <td>${v.system_id || 'N/A'}</td>
+            <td>
+              <small style="font-family: monospace;">${v.agent_latitude ? `${parseFloat(v.agent_latitude).toFixed(6)}, ${parseFloat(v.agent_longitude).toFixed(6)}` : 'N/A'}</small>
+            </td>
+            <td><small style="color: #64748b;">${v.created_at ? v.created_at.replace('T', ' ').substring(0, 19) : ''}</small></td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #dc2626; padding: 20px;">Failed to load violation records.</td></tr>';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
     }
 
     async function toggleAgentStatus(agentId, newStatus) {

@@ -15,8 +15,10 @@ enum LocationState {
   acquiringGps,
   verifying,
   verifiedSuccess,
-  outsideLocation,     // distance > 10m
+  outsideLocation,     // distance > allowed radius (Rule 6)
   accuracyInsufficient, // poor satellite lock
+  illegalWarning,      // strike 1 or 2 warning
+  accountBlocked,      // 3 strikes lockout
   error,
 }
 
@@ -37,6 +39,7 @@ class LocationVerificationScreen extends StatefulWidget {
 class _LocationVerificationScreenState extends State<LocationVerificationScreen> {
   LocationState _state = LocationState.acquiringGps;
   String? _errorMessage;
+  int _strikeNumber = 1;
 
   Position? _currentPosition;
 
@@ -57,7 +60,6 @@ class _LocationVerificationScreenState extends State<LocationVerificationScreen>
 
     if (!locResult.isSuccess) {
       if (locResult.isAccuracyInsufficient) {
-        // Save the position so user can proceed in indoor mode if needed
         _currentPosition = locResult.position;
         setState(() {
           _state = LocationState.accuracyInsufficient;
@@ -74,6 +76,36 @@ class _LocationVerificationScreenState extends State<LocationVerificationScreen>
 
     final Position position = locResult.position!;
     _currentPosition = position;
+
+    // CHECK ILLEGAL 1: Android Mock / Fake GPS Provider
+    if (locResult.isMocked || position.isMocked) {
+      final Map<String, dynamic> viol = await ApiService.verifyLocation(
+        systemId: widget.qrPayload.systemId,
+        agentLatitude: position.latitude,
+        agentLongitude: position.longitude,
+        agentAltitude: position.altitude,
+        gpsAccuracy: position.accuracy,
+        qrSignature: widget.qrPayload.signature,
+        qrVersion: widget.qrPayload.version,
+        isMocked: true,
+      );
+
+      if (!mounted) return;
+
+      if (viol['account_blocked'] == true || viol['blocked'] == true) {
+        setState(() {
+          _state = LocationState.accountBlocked;
+          _errorMessage = viol['error'] ?? 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.';
+        });
+      } else {
+        setState(() {
+          _state = LocationState.illegalWarning;
+          _strikeNumber = viol['strike_number'] ?? 1;
+          _errorMessage = viol['error'] ?? 'Security Warning: Fake GPS / Mock Location detected. Real physical satellite lock required.';
+        });
+      }
+      return;
+    }
 
     setState(() {
       _state = LocationState.verifying;
@@ -111,9 +143,27 @@ class _LocationVerificationScreenState extends State<LocationVerificationScreen>
         gpsAccuracy: position.accuracy,
         qrSignature: widget.qrPayload.signature,
         qrVersion: widget.qrPayload.version,
+        isMocked: false,
       );
 
       if (!mounted) return;
+
+      if (backendVerify['blocked'] == true || backendVerify['account_blocked'] == true) {
+        setState(() {
+          _state = LocationState.accountBlocked;
+          _errorMessage = backendVerify['error'] ?? 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.';
+        });
+        return;
+      }
+
+      if (backendVerify['illegal'] == true) {
+        setState(() {
+          _state = LocationState.illegalWarning;
+          _strikeNumber = backendVerify['strike_number'] ?? 1;
+          _errorMessage = backendVerify['error'] ?? 'Security Warning: Illegal activity detected.';
+        });
+        return;
+      }
 
       if (backendVerify['success'] == true && backendVerify['verified'] == true) {
         setState(() {
@@ -125,13 +175,13 @@ class _LocationVerificationScreenState extends State<LocationVerificationScreen>
           _errorMessage = backendVerify['error'];
         });
       } else {
-        // Server rejected location proximity or floor mismatch
+        // Server rejected location proximity or floor mismatch - Rule 6
         setState(() {
           _state = LocationState.outsideLocation;
         });
       }
     } else {
-      // Outside radius or wrong floor level
+      // Outside radius or wrong floor level - Rule 6
       setState(() {
         _state = LocationState.outsideLocation;
       });
@@ -172,12 +222,142 @@ class _LocationVerificationScreenState extends State<LocationVerificationScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // ================================================================
+              // CASE 0A: ACCOUNT BLOCKED / SUSPENDED (3-STRIKE LOCKOUT)
+              // ================================================================
+              if (_state == LocationState.accountBlocked) ...[
+                const Spacer(),
+                Center(
+                  child: Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFEF4444), width: 3),
+                    ),
+                    child: const Icon(
+                      Icons.lock_person_rounded,
+                      color: AppTheme.dangerRed,
+                      size: 50,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Account Suspended',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.dangerRed,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Text(
+                    _errorMessage ?? 'You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF991B1B),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.dangerRed,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  },
+                  child: const Text('Exit to Login', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                ),
+              ]
+
+              // ================================================================
+              // CASE 0B: ILLEGAL WARNING (ATTEMPT X OF 3)
+              // ================================================================
+              else if (_state == LocationState.illegalWarning) ...[
+                const Spacer(),
+                Center(
+                  child: Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFF59E0B), width: 3),
+                    ),
+                    child: const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Color(0xFFD97706),
+                      size: 52,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Security Warning [Attempt $_strikeNumber of 3]',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Text(
+                    _errorMessage ?? 'Illegal activity detected (Fake GPS / Mock Location). Continued violations will permanently lock your account.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF92400E),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Notice: 3 security violations will permanently suspend your service agent credentials.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+                const Spacer(),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD97706),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('I Understand - Return', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                ),
+              ]
+
+              // ================================================================
               // CASE 1: OUTSIDE PERMITTED LOCATION (RULE 6 ENFORCEMENT)
               // IMPORTANT UI REQUIREMENT:
               // Display ONLY: "Not in correct location"
               // Do NOT display coordinates, distance, or technical info.
               // ================================================================
-              if (_state == LocationState.outsideLocation) ...[
+              else if (_state == LocationState.outsideLocation) ...[
                 const Spacer(),
                 Center(
                   child: Container(

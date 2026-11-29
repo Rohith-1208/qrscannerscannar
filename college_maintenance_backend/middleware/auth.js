@@ -52,10 +52,23 @@ function requireAuth(expectedType = null) {
           `SELECT agent_id, name, email, status FROM agents WHERE agent_id = ? LIMIT 1`,
           [tokenRecord.user_id]
         );
-        if (agents.length === 0 || agents[0].status !== 'active') {
+        if (agents.length === 0) {
           return res.status(403).json({
             success: false,
-            error: 'Agent account is inactive or not found.',
+            error: 'Agent account not found.',
+          });
+        }
+        if (agents[0].status === 'blocked') {
+          return res.status(403).json({
+            success: false,
+            blocked: true,
+            error: 'Account Suspended: You have been blocked due to multiple security violations. Please visit the College Administrator to unlock your account.',
+          });
+        }
+        if (agents[0].status !== 'active') {
+          return res.status(403).json({
+            success: false,
+            error: 'Agent account is inactive or disabled.',
           });
         }
         req.user = agents[0];

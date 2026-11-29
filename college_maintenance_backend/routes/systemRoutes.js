@@ -90,7 +90,7 @@ async function listSystems(req, res) {
 async function createSystem(req, res) {
   const connection = await pool.getConnection();
   try {
-    const systemId = (req.body.system_id || '').toUpperCase().trim();
+    let systemId = (req.body.system_id || '').toUpperCase().trim();
     const equipmentName = (req.body.equipment_name || '').trim();
     const equipmentType = (req.body.equipment_type || 'Desktop Computer').trim();
     const department = (req.body.department || '').trim();
@@ -103,8 +103,16 @@ async function createSystem(req, res) {
     const allowedRadius = Math.max(1, parseInt(req.body.allowed_radius || config.DEFAULT_ALLOWED_RADIUS_METRES, 10));
     const altitudeTolerance = parseFloat(req.body.altitude_tolerance || 5.0);
 
-    if (!systemId || !equipmentName || !department || !roomNumber) {
-      return res.status(400).json({ success: false, error: 'System ID, Equipment Name, Department, and Room Number are required.' });
+    if (!equipmentName || !department || !roomNumber) {
+      return res.status(400).json({ success: false, error: 'Equipment Name, Department, and Room Number are required.' });
+    }
+
+    if (!systemId) {
+      const [maxId] = await connection.execute(
+        `SELECT MAX(CAST(SUBSTRING(system_id, 5) AS UNSIGNED)) AS max_val FROM systems WHERE system_id LIKE 'SYS-%'`
+      );
+      const val = parseInt(maxId[0].max_val || 0, 10);
+      systemId = `SYS-${String(val + 1).padStart(3, '0')}`;
     }
 
     if (isNaN(latitude) || isNaN(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {

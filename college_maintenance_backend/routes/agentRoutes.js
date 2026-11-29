@@ -13,6 +13,9 @@ async function listAgents(req, res) {
         a.name, 
         a.email, 
         a.status, 
+        a.violation_count,
+        a.blocked_at,
+        a.block_reason,
         a.created_at,
         COUNT(r.report_id) AS total_reports
       FROM agents a
@@ -136,6 +139,58 @@ async function updateAgent(req, res) {
   }
 }
 
+// POST /api/agents/unblock
+async function unblockAgent(req, res) {
+  try {
+    const agentId = (req.body.agent_id || '').toUpperCase().trim();
+    if (!agentId) {
+      return res.status(400).json({ success: false, error: 'agent_id is required.' });
+    }
+
+    const [agents] = await pool.execute(`SELECT agent_id, name, status FROM agents WHERE agent_id = ? LIMIT 1`, [agentId]);
+    if (agents.length === 0) {
+      return res.status(404).json({ success: false, error: `Agent '${agentId}' not found.` });
+    }
+
+    await pool.execute(
+      `UPDATE agents SET status = 'active', violation_count = 0, blocked_at = NULL, block_reason = NULL WHERE agent_id = ?`,
+      [agentId]
+    );
+
+    return res.json({
+      success: true,
+      message: `Agent '${agents[0].name}' (${agentId}) unblocked successfully. Violation count reset to 0.`,
+    });
+  } catch (err) {
+    console.error('[Unblock Agent Error]', err);
+    return res.status(500).json({ success: false, error: 'Failed to unblock agent.' });
+  }
+}
+
+// GET /api/agents/violations
+async function getSecurityViolations(req, res) {
+  try {
+    const agentId = (req.query.agent_id || '').toUpperCase().trim();
+    let sql = `
+      SELECT v.*, a.name AS agent_name, a.email AS agent_email
+      FROM security_violations v
+      JOIN agents a ON v.agent_id = a.agent_id
+    `;
+    const params = [];
+    if (agentId) {
+      sql += ` WHERE v.agent_id = ?`;
+      params.push(agentId);
+    }
+    sql += ` ORDER BY v.created_at DESC LIMIT 50`;
+
+    const [violations] = await pool.execute(sql, params);
+    return res.json({ success: true, violations });
+  } catch (err) {
+    console.error('[Get Violations Error]', err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch security violations.' });
+  }
+}
+
 // Routes
 router.get('/list', requireAuth('admin'), listAgents);
 router.get('/list.php', requireAuth('admin'), listAgents);
@@ -147,5 +202,11 @@ router.post('/update', requireAuth('admin'), updateAgent);
 router.post('/update.php', requireAuth('admin'), updateAgent);
 router.put('/update', requireAuth('admin'), updateAgent);
 router.put('/update.php', requireAuth('admin'), updateAgent);
+
+router.post('/unblock', requireAuth('admin'), unblockAgent);
+router.post('/unblock.php', requireAuth('admin'), unblockAgent);
+
+router.get('/violations', requireAuth('admin'), getSecurityViolations);
+router.get('/violations.php', requireAuth('admin'), getSecurityViolations);
 
 module.exports = router;

@@ -35,6 +35,17 @@
               <select id="departmentFilter" class="select-input">
                 <option value="">All Departments</option>
               </select>
+              <select id="typeFilter" class="select-input">
+                <option value="">All Categories</option>
+                <option value="Air Conditioner (AC)">Air Conditioner (AC)</option>
+                <option value="Desktop Computer">Desktop Computer</option>
+                <option value="CPU Tower">CPU Tower</option>
+                <option value="Monitor">Monitor</option>
+                <option value="Keyboard & Mouse">Keyboard & Mouse</option>
+                <option value="Printer / Scanner">Printer / Scanner</option>
+                <option value="Projector">Projector</option>
+                <option value="Network Switch / Router">Network Switch / Router</option>
+              </select>
               <button class="btn btn-secondary btn-sm" onclick="filterSystems()">Filter</button>
               <button class="btn btn-secondary btn-sm" onclick="clearFilter()">Reset</button>
             </div>
@@ -95,12 +106,17 @@
 
           <div class="form-grid-2">
             <div class="form-group">
-              <label>Equipment Type</label>
+              <label>Equipment Type *</label>
               <select id="regEquipType" class="form-control">
-                <option value="Desktop Computer">Desktop Computer</option>
-                <option value="Server Workstation">Server Workstation</option>
-                <option value="Laboratory Instrument">Laboratory Instrument</option>
-                <option value="Network Switch/Router">Network Switch/Router</option>
+                <option value="Air Conditioner (AC)">❄️ Air Conditioner (AC)</option>
+                <option value="Desktop Computer" selected>🖥️ Desktop Computer</option>
+                <option value="CPU Tower">🖲️ CPU Tower</option>
+                <option value="Monitor">🖥️ Monitor / Display</option>
+                <option value="Keyboard & Mouse">⌨️ Keyboard & Mouse</option>
+                <option value="Printer / Scanner">🖨️ Printer / Scanner</option>
+                <option value="Projector">📽️ Classroom Projector</option>
+                <option value="Network Switch / Router">🌐 Network Switch / Router</option>
+                <option value="Laboratory Instrument">🔬 Laboratory Instrument</option>
               </select>
             </div>
             <div class="form-group">
@@ -203,10 +219,15 @@
             <div class="form-group">
               <label>Equipment Type</label>
               <select id="editEquipType" class="form-control">
-                <option value="Desktop Computer">Desktop Computer</option>
-                <option value="Server Workstation">Server Workstation</option>
-                <option value="Laboratory Instrument">Laboratory Instrument</option>
-                <option value="Network Switch/Router">Network Switch/Router</option>
+                <option value="Air Conditioner (AC)">❄️ Air Conditioner (AC)</option>
+                <option value="Desktop Computer">🖥️ Desktop Computer</option>
+                <option value="CPU Tower">🖲️ CPU Tower</option>
+                <option value="Monitor">🖥️ Monitor / Display</option>
+                <option value="Keyboard & Mouse">⌨️ Keyboard & Mouse</option>
+                <option value="Printer / Scanner">🖨️ Printer / Scanner</option>
+                <option value="Projector">📽️ Classroom Projector</option>
+                <option value="Network Switch / Router">🌐 Network Switch / Router</option>
+                <option value="Laboratory Instrument">🔬 Laboratory Instrument</option>
               </select>
             </div>
             <div class="form-group">
@@ -409,11 +430,13 @@
     function filterSystems() {
       const q = document.getElementById('searchInput').value.toLowerCase().trim();
       const dept = document.getElementById('departmentFilter').value;
+      const type = document.getElementById('typeFilter') ? document.getElementById('typeFilter').value : '';
 
       const filtered = allSystems.filter(s => {
         const matchesQ = !q || s.system_id.toLowerCase().includes(q) || s.equipment_name.toLowerCase().includes(q) || s.room_number.toLowerCase().includes(q);
         const matchesDept = !dept || s.department === dept;
-        return matchesQ && matchesDept;
+        const matchesType = !type || s.equipment_type === type;
+        return matchesQ && matchesDept && matchesType;
       });
 
       renderSystemsTable(filtered);
@@ -422,6 +445,7 @@
     function clearFilter() {
       document.getElementById('searchInput').value = '';
       document.getElementById('departmentFilter').value = '';
+      if (document.getElementById('typeFilter')) document.getElementById('typeFilter').value = '';
       renderSystemsTable(allSystems);
     }
 

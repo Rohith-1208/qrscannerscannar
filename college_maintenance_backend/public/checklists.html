@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Inspection Checklists - College Maintenance</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+  <script src="/js/admin_common.js"></script>
+  <style>
+    .category-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .category-pill {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .category-pill:hover {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+    .category-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 4px rgba(30, 58, 138, 0.2);
+    }
+    .badge-count {
+      background: rgba(255, 255, 255, 0.25);
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+    }
+    .category-pill:not(.active) .badge-count {
+      background: #e2e8f0;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div id="sidebarContainer"></div>
+
+    <main class="main-wrapper">
+      <header class="topbar">
+        <div>
+          <h1>Inspection Checklists per Equipment Type</h1>
+          <p style="color: #64748b; font-size: 13px; margin: 4px 0 0 0;">
+            Customize which inspection questions service managers and technicians answer when scanning each machine.
+          </p>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn btn-secondary" onclick="openModal('createTemplateModal')">
+            + New Category
+          </button>
+          <button class="btn btn-primary" onclick="openAddQuestionModal()">
+            + Add Question
+          </button>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <div id="alertBox" class="alert" style="display: none;"></div>
+
+        <!-- Equipment Category Tabs / Pills -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-body" style="padding: 16px 20px;">
+            <label style="display: block; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 10px;">
+              Select Machine Category:
+            </label>
+            <div id="categoryPills" class="category-pills">
+              <!-- Loaded via JavaScript -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Questions Table for Selected Category -->
+        <div class="card">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <h3 id="currentTemplateTitle">Desktop Computer Questions</h3>
+              <p id="currentTemplateSubtitle" style="font-size: 12px; color: #64748b; margin: 2px 0 0 0;">
+                Questions presented on the mobile app upon scanning this equipment.
+              </p>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openAddQuestionModal()">
+              + Add Question to this Category
+            </button>
+          </div>
+          <div class="card-body" style="padding: 0;">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 60px;">#</th>
+                    <th>Question Description</th>
+                    <th style="width: 140px;">Requirement</th>
+                    <th style="width: 160px; text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="questionsTableBody">
+                  <tr>
+                    <td colspan="4" style="text-align: center; padding: 32px; color: #94a3b8;">
+                      Loading checklist questions...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: Add Question -->
+  <div id="addQuestionModal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="questionModalTitle">Add Inspection Question</h3>
+        <button class="modal-close" onclick="closeModal('addQuestionModal')">&times;</button>
+      </div>
+      <form id="addQuestionForm" onsubmit="handleSaveQuestion(event)">
+        <input type="hidden" id="editQuestionId" value="">
+        <input type="hidden" id="selectedTemplateId" value="">
+
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Machine Category</label>
+            <input type="text" id="targetEquipmentType" class="form-control" readonly style="background: #f8fafc; font-weight: 600;">
+          </div>
+
+          <div class="form-group">
+            <label>Question Text *</label>
+            <textarea id="questionTextInput" class="form-control" rows="3" placeholder="e.g. Is the cooling fan spinning without loud rattling noise?" required></textarea>
+            <small style="color: #64748b;">The service manager answers Yes / No to this question on their mobile app.</small>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="isRequiredInput" checked style="width: 18px; height: 18px;">
+              <span>Mandatory Question (Technician must answer before report submission)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('addQuestionModal')">Cancel</button>
+          <button type="submit" id="saveQuestionBtn" class="btn btn-primary">Save Question</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Create New Category Template -->
+  <div id="createTemplateModal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add Equipment Category</h3>
+        <button class="modal-close" onclick="closeModal('createTemplateModal')">&times;</button>
+      </div>
+      <form id="createTemplateForm" onsubmit="handleCreateTemplate(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Equipment Type / Category Name *</label>
+            <input type="text" id="newCategoryInput" class="form-control" placeholder="e.g. Smart Board, UPS Battery, Lab Microscope" required>
+          </div>
+          <div class="form-group">
+            <label>Template Description (Optional)</label>
+            <input type="text" id="newTemplateNameInput" class="form-control" placeholder="e.g. Smart Board Inspection Checklist">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('createTemplateModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    renderSidebar('checklists');
+
+    let allTemplates = [];
+    let currentTemplate = null;
+
+    async function loadTemplates() {
+      const res = await authFetch('/api/checklist/templates');
+      if (res && res.success) {
+        allTemplates = res.templates || [];
+        renderCategoryPills();
+        if (allTemplates.length > 0 && !currentTemplate) {
+          selectCategory(allTemplates[0].equipment_type);
+        } else if (currentTemplate) {
+          selectCategory(currentTemplate.equipment_type);
+        }
+      } else {
+        showAlert('Failed to load checklist templates.', 'danger');
+      }
+    }
+
+    function renderCategoryPills() {
+      const container = document.getElementById('categoryPills');
+      if (!container) return;
+
+      const categoryIcons = {
+        'Air Conditioner (AC)': '❄️',
+        'Desktop Computer': '🖥️',
+        'CPU Tower': '🖲️',
+        'Monitor': '🖥️',
+        'Keyboard & Mouse': '⌨️',
+        'Printer / Scanner': '🖨️',
+        'Projector': '📽️',
+        'Network Switch / Router': '🌐'
+      };
+
+      container.innerHTML = allTemplates.map(t => {
+        const icon = categoryIcons[t.equipment_type] || '📦';
+        const isSelected = currentTemplate && currentTemplate.equipment_type === t.equipment_type;
+        return `
+          <button class="category-pill ${isSelected ? 'active' : ''}" onclick="selectCategory('${t.equipment_type}')">
+            <span>${icon}</span>
+            <span>${t.equipment_type}</span>
+            <span class="badge-count">${t.question_count || 0}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function selectCategory(equipmentType) {
+      currentTemplate = allTemplates.find(t => t.equipment_type === equipmentType) || allTemplates[0];
+      renderCategoryPills();
+
+      if (!currentTemplate) return;
+
+      document.getElementById('currentTemplateTitle').innerText = `${currentTemplate.equipment_type} Questions`;
+      document.getElementById('currentTemplateSubtitle').innerText = `${currentTemplate.template_name} (${currentTemplate.question_count || 0} questions configured)`;
+
+      await loadQuestionsForCategory(currentTemplate.equipment_type);
+    }
+
+    async function loadQuestionsForCategory(equipmentType) {
+      const tbody = document.getElementById('questionsTableBody');
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 24px; color: #64748b;">Loading questions for ${equipmentType}...</td></tr>`;
+
+      const res = await authFetch(`/api/checklist/questions?equipment_type=${encodeURIComponent(equipmentType)}`);
+      if (res && res.success) {
+        const questions = res.questions || [];
+        if (questions.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="4" style="text-align: center; padding: 40px; color: #94a3b8;">
+                <p style="font-size: 15px; margin-bottom: 8px;">No inspection questions found for <b>${equipmentType}</b>.</p>
+                <button class="btn btn-primary btn-sm" onclick="openAddQuestionModal()">+ Add First Question</button>
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        tbody.innerHTML = questions.map((q, idx) => `
+          <tr>
+            <td style="font-weight: 700; color: #64748b;">${idx + 1}</td>
+            <td>
+              <div style="font-size: 14px; font-weight: 600; color: #1e293b;">${escapeHtml(q.question_text)}</div>
+            </td>
+            <td>
+              ${q.is_required ? 
+                '<span class="badge" style="background: #fef2f2; color: #dc2626; font-weight: 600;">Required</span>' : 
+                '<span class="badge" style="background: #f1f5f9; color: #64748b;">Optional</span>'}
+            </td>
+            <td style="text-align: right;">
+              <button class="btn btn-secondary btn-sm" onclick='openEditQuestionModal(${JSON.stringify(q)})'>Edit ✏️</button>
+              <button class="btn btn-danger btn-sm" onclick="handleDeleteQuestion(${q.question_id})">Delete 🗑️</button>
+            </td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: #dc2626; padding: 20px;">Failed to load questions.</td></tr>`;
+      }
+    }
+
+    function openAddQuestionModal() {
+      if (!currentTemplate) return;
+      document.getElementById('questionModalTitle').innerText = `Add Question to ${currentTemplate.equipment_type}`;
+      document.getElementById('editQuestionId').value = '';
+      document.getElementById('selectedTemplateId').value = currentTemplate.template_id;
+      document.getElementById('targetEquipmentType').value = currentTemplate.equipment_type;
+      document.getElementById('questionTextInput').value = '';
+      document.getElementById('isRequiredInput').checked = true;
+      openModal('addQuestionModal');
+    }
+
+    function openEditQuestionModal(q) {
+      document.getElementById('questionModalTitle').innerText = 'Edit Inspection Question';
+      document.getElementById('editQuestionId').value = q.question_id;
+      document.getElementById('selectedTemplateId').value = q.template_id;
+      document.getElementById('targetEquipmentType').value = q.equipment_type || currentTemplate.equipment_type;
+      document.getElementById('questionTextInput').value = q.question_text;
+      document.getElementById('isRequiredInput').checked = Boolean(q.is_required);
+      openModal('addQuestionModal');
+    }
+
+    async function handleSaveQuestion(e) {
+      e.preventDefault();
+      const questionId = document.getElementById('editQuestionId').value;
+      const templateId = document.getElementById('selectedTemplateId').value;
+      const questionText = document.getElementById('questionTextInput').value.trim();
+      const isRequired = document.getElementById('isRequiredInput').checked;
+
+      const btn = document.getElementById('saveQuestionBtn');
+      btn.disabled = true;
+      btn.innerText = 'Saving...';
+
+      let res;
+      if (questionId) {
+        // Update existing question
+        res = await authFetch(`/api/checklist/questions/${questionId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            question_text: questionText,
+            is_required: isRequired
+          })
+        });
+      } else {
+        // Add new question
+        res = await authFetch('/api/checklist/questions', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: templateId,
+            question_text: questionText,
+            is_required: isRequired
+          })
+        });
+      }
+
+      btn.disabled = false;
+      btn.innerText = 'Save Question';
+
+      if (res && res.success) {
+        closeModal('addQuestionModal');
+        showAlert(res.message || 'Question saved successfully!', 'success');
+        await loadTemplates();
+      } else {
+        alert(res?.error || 'Failed to save question.');
+      }
+    }
+
+    async function handleDeleteQuestion(questionId) {
+      if (!confirm('Are you sure you want to delete this inspection question?')) return;
+
+      const res = await authFetch(`/api/checklist/questions/${questionId}`, {
+        method: 'DELETE'
+      });
+
+      if (res && res.success) {
+        showAlert('Question deleted successfully.', 'success');
+        await loadTemplates();
+      } else {
+        alert(res?.error || 'Failed to delete question.');
+      }
+    }
+
+    async function handleCreateTemplate(e) {
+      e.preventDefault();
+      const categoryName = document.getElementById('newCategoryInput').value.trim();
+      const templateName = document.getElementById('newTemplateNameInput').value.trim();
+
+      const res = await authFetch('/api/checklist/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          equipment_type: categoryName,
+          template_name: templateName || `${categoryName} Checklist`
+        })
+      });
+
+      if (res && res.success) {
+        closeModal('createTemplateModal');
+        document.getElementById('createTemplateForm').reset();
+        showAlert(`Category '${categoryName}' created!`, 'success');
+        await loadTemplates();
+        selectCategory(categoryName);
+      } else {
+        alert(res?.error || 'Failed to create category.');
+      }
+    }
+
+    function showAlert(msg, type = 'info') {
+      const box = document.getElementById('alertBox');
+      if (!box) return;
+      box.className = `alert alert-${type}`;
+      box.innerText = msg;
+      box.style.display = 'block';
+      setTimeout(() => { box.style.display = 'none'; }, 4000);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Initialize on load
+    loadTemplates();
+  </script>
+</body>
+</html>
