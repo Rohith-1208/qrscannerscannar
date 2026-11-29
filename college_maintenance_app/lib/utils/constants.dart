@@ -9,7 +9,7 @@ class AppConstants {
   // Default Backend URL:
   // - Hosted production URL on sacasai.in
   // - Can also be changed via in-app Settings gear
-  static const String defaultBaseUrl = 'https://sacasai.in/service-engineer';
+  static const String defaultBaseUrl = 'https://sacasai.in/service_engineer';
 
   // Business Rules
   static const double permittedRadiusMetres = 50.0;
