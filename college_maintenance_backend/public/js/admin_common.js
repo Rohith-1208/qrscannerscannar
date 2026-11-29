@@ -147,6 +147,13 @@ function closeModal(modalId) {
   if (el) el.classList.remove('active');
 }
 
+function renderQRCodeOnCanvas(containerId, payloadString) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(payloadString)}`;
+  container.innerHTML = `<img src="${qrUrl}" alt="QR Code" style="width: 220px; height: 220px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; background: #fff;">`;
+}
+
 // Expose globally on window
 window.getAppBasePath = getAppBasePath;
 window.authFetch = authFetch;
@@ -154,3 +161,4 @@ window.renderSidebar = renderSidebar;
 window.handleLogout = handleLogout;
 window.openModal = openModal;
 window.closeModal = closeModal;
+window.renderQRCodeOnCanvas = renderQRCodeOnCanvas;
