@@ -20,7 +20,13 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Subdirectory prefixes supported for flexible reverse-proxy deployments
-const SUBDIR_PREFIXES = ['', '/service-engineer', '/service_engineer'];
+const SUBDIR_PREFIXES = [
+  '',
+  '/service-engineer',
+  '/service_engineer',
+  '/service_engineer/college_maintenance_backend',
+  '/service-engineer/college_maintenance_backend'
+];
 
 SUBDIR_PREFIXES.forEach(prefix => {
   // Static Assets

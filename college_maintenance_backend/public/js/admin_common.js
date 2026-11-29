@@ -5,7 +5,7 @@
 // Dynamic Base Path resolution for root or subdirectory deployment (e.g. /service-engineer)
 function getAppBasePath() {
   const p = window.location.pathname;
-  const match = p.match(/^(\/(?:service-engineer|service_engineer))/i);
+  const match = p.match(/^(\/(?:service-engineer|service_engineer)(?:\/college_maintenance_backend)?)/i);
   if (match) return match[1];
 
   const generic = p.match(/^(\/[^\/]+)\/(admin|api|public|college_maintenance_backend)/i);
