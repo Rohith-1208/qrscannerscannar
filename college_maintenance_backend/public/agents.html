@@ -257,7 +257,6 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     }
-    }
 
     async function toggleAgentStatus(agentId, newStatus) {
       if (!confirm(`Change status for ${agentId} to ${newStatus}?`)) return;
