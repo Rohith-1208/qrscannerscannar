@@ -15,9 +15,9 @@
       }
       return '';
     }
-    const APP_BASE_PATH = getAppBasePath();
+    window.APP_BASE_PATH = window.APP_BASE_PATH || getAppBasePath();
+    var APP_BASE_PATH = window.APP_BASE_PATH;
     document.write('<link rel="stylesheet" href="' + APP_BASE_PATH + '/assets/css/style.css">');
-    document.write('<script src="' + APP_BASE_PATH + '/assets/js/app.js"><\/script>');
     document.write('<script src="' + APP_BASE_PATH + '/js/admin_common.js"><\/script>');
   </script>
 </head>
@@ -348,7 +348,9 @@
   </div>
 
   <script>
-    renderSidebar('systems');
+    if (typeof renderSidebar === 'function') {
+      renderSidebar('systems');
+    }
 
     let allSystems = [];
     let currentViewingSystemId = null;

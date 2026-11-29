@@ -115,7 +115,8 @@
         }
         return '';
       }
-      const APP_BASE_PATH = getAppBasePath();
+      window.APP_BASE_PATH = window.APP_BASE_PATH || getAppBasePath();
+      var APP_BASE_PATH = window.APP_BASE_PATH;
       const res = await fetch(`${APP_BASE_PATH}/api/systems/details?system_id=${encodeURIComponent(systemId)}`, {
         headers: { 'Authorization': `Bearer ${adminToken}` }
       });

@@ -15,36 +15,54 @@ function getAppBasePath() {
   return '';
 }
 
-const APP_BASE_PATH = getAppBasePath();
+window.APP_BASE_PATH = window.APP_BASE_PATH !== undefined ? window.APP_BASE_PATH : getAppBasePath();
+var APP_BASE_PATH = window.APP_BASE_PATH;
 
-const adminToken = localStorage.getItem('admin_token');
-const adminUserRaw = localStorage.getItem('admin_user');
+var adminToken = localStorage.getItem('admin_token');
+var adminUserRaw = localStorage.getItem('admin_user');
 
 if (!adminToken) {
   window.location.href = `${APP_BASE_PATH}/admin/login`;
 }
 
-const adminUser = adminUserRaw ? JSON.parse(adminUserRaw) : { name: 'Administrator', email: 'admin@college.edu' };
+var adminUser = adminUserRaw ? JSON.parse(adminUserRaw) : { name: 'Administrator', email: 'admin@college.edu' };
 
 // Authenticated fetch wrapper (Automatically prepends APP_BASE_PATH)
 async function authFetch(url, options = {}) {
   let fullUrl = url;
-  if (APP_BASE_PATH && fullUrl.startsWith('/') && !fullUrl.startsWith(APP_BASE_PATH)) {
-    fullUrl = APP_BASE_PATH + fullUrl;
+  var basePath = window.APP_BASE_PATH || (typeof getAppBasePath === 'function' ? getAppBasePath() : '');
+  if (basePath && fullUrl.startsWith('/') && !fullUrl.startsWith(basePath)) {
+    fullUrl = basePath + fullUrl;
   }
 
+  var token = localStorage.getItem('admin_token');
   options.headers = options.headers || {};
-  options.headers['Authorization'] = `Bearer ${adminToken}`;
-  options.headers['Content-Type'] = 'application/json';
-
-  const res = await fetch(fullUrl, options);
-  if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem('admin_token');
-    localStorage.removeItem('admin_user');
-    window.location.href = `${APP_BASE_PATH}/admin/login`;
-    return null;
+  if (token) {
+    options.headers['Authorization'] = `Bearer ${token}`;
   }
-  return res.json();
+  if (!options.headers['Content-Type'] && !(options.body instanceof FormData)) {
+    options.headers['Content-Type'] = 'application/json';
+  }
+
+  try {
+    const res = await fetch(fullUrl, options);
+    if (res.status === 401 || res.status === 403) {
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('admin_user');
+      window.location.href = `${basePath}/admin/login`;
+      return null;
+    }
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      console.error('API response is not valid JSON from ' + fullUrl + ':', text);
+      return { success: false, error: 'Invalid server response: ' + res.status };
+    }
+  } catch (netErr) {
+    console.error('Network error during authFetch to ' + fullUrl + ':', netErr);
+    return { success: false, error: 'Network error reaching server' };
+  }
 }
 
 // Render dynamic sidebar
@@ -118,3 +136,9 @@ async function handleLogout() {
   localStorage.removeItem('admin_user');
   window.location.href = `${APP_BASE_PATH}/admin/login`;
 }
+
+// Expose globally on window
+window.getAppBasePath = getAppBasePath;
+window.authFetch = authFetch;
+window.renderSidebar = renderSidebar;
+window.handleLogout = handleLogout;

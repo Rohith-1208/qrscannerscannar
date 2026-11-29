@@ -15,7 +15,8 @@
       }
       return '';
     }
-    const APP_BASE_PATH = getAppBasePath();
+    window.APP_BASE_PATH = window.APP_BASE_PATH || getAppBasePath();
+    var APP_BASE_PATH = window.APP_BASE_PATH;
     document.write('<link rel="stylesheet" href="' + APP_BASE_PATH + '/assets/css/style.css">');
   </script>
 </head>

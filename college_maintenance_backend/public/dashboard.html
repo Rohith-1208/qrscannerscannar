@@ -15,7 +15,8 @@
       }
       return '';
     }
-    const APP_BASE_PATH = getAppBasePath();
+    window.APP_BASE_PATH = window.APP_BASE_PATH || getAppBasePath();
+    var APP_BASE_PATH = window.APP_BASE_PATH;
     document.write('<link rel="stylesheet" href="' + APP_BASE_PATH + '/assets/css/style.css">');
     document.write('<script src="' + APP_BASE_PATH + '/js/admin_common.js"><\/script>');
   </script>
@@ -128,11 +129,6 @@
   </div>
 
   <script>
-    renderSidebar('dashboard');
-    document.getElementById('currentDateDisplay').innerText = new Date().toLocaleDateString('en-US', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    });
-
     async function loadDashboardData() {
       try {
         // Fetch systems and reports in parallel from Express API
@@ -142,11 +138,9 @@
           authFetch('/api/agents/list')
         ]);
 
-        if (!systemsRes || !reportsRes) return;
-
-        const systems = systemsRes.systems || [];
-        const reports = reportsRes.reports || [];
-        const agents = agentsRes ? (agentsRes.agents || []) : [];
+        const systems = (systemsRes && systemsRes.systems) ? systemsRes.systems : [];
+        const reports = (reportsRes && reportsRes.reports) ? reportsRes.reports : [];
+        const agents = (agentsRes && agentsRes.agents) ? agentsRes.agents : [];
 
         // Calculate statistics
         const totalSystems = systems.length;
@@ -240,7 +234,24 @@
       }
     }
 
-    loadDashboardData();
+    function initDashboard() {
+      if (typeof renderSidebar === 'function') {
+        renderSidebar('dashboard');
+      }
+      const dateEl = document.getElementById('currentDateDisplay');
+      if (dateEl) {
+        dateEl.innerText = new Date().toLocaleDateString('en-US', {
+          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+      }
+      loadDashboardData();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initDashboard);
+    } else {
+      initDashboard();
+    }
   </script>
 </body>
 </html>
