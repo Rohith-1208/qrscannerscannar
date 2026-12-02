@@ -418,6 +418,7 @@
               ${s.status === 'working' ? '<span class="badge badge-working">Working</span>' :
                 s.status === 'issue_identified' ? '<span class="badge badge-issues">Issues Identified</span>' :
                 '<span class="badge badge-inactive">Disabled</span>'}
+              ${s.last_fixed_at ? `<div style="margin-top: 4px; font-size: 11px; color: #059669; font-weight: 600;">Last Fixed: ${new Date(s.last_fixed_at).toLocaleDateString('en-GB')}</div>` : ''}
             </td>
             <td>
               <span class="badge" style="background: #eff6ff; color: #1d4ed8; font-weight: 700;">
@@ -425,7 +426,8 @@
               </span>
             </td>
             <td>
-              <div style="display: flex; gap: 6px;">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                ${s.status === 'issue_identified' ? `<button class="btn btn-sm" style="background: #10b981; color: #fff; border: none;" onclick='markSystemFixed("${s.system_id}")'>Mark Fixed ✅</button>` : ''}
                 <button class="btn btn-primary btn-sm" onclick='openEditModal("${s.system_id}")'>
                   Edit ✏️
                 </button>
@@ -462,6 +464,23 @@
       document.getElementById('departmentFilter').value = '';
       if (document.getElementById('typeFilter')) document.getElementById('typeFilter').value = '';
       renderSystemsTable(allSystems);
+    }
+
+    async function markSystemFixed(systemId) {
+      const notes = prompt(`Mark ${systemId} as fixed and working?\nOptional resolution note:`, 'Issue resolved and verified');
+      if (notes === null) return;
+
+      const res = await authFetch('/api/systems/mark-fixed', {
+        method: 'POST',
+        body: JSON.stringify({ system_id: systemId, notes })
+      });
+
+      if (res && res.success) {
+        alert(res.message || `${systemId} marked as fixed!`);
+        loadSystems();
+      } else {
+        alert(res?.error || 'Failed to update system status.');
+      }
     }
 
     function showQrModal(systemId, payloadString) {

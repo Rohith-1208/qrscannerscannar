@@ -27,6 +27,8 @@ async function listSystems(req, res) {
         s.allowed_radius, 
         s.altitude_tolerance,
         s.status, 
+        s.last_fixed_at,
+        s.last_fixed_notes,
         s.created_at,
         q.qr_version,
         q.signature
@@ -338,6 +340,35 @@ async function getSystemDetails(req, res) {
   }
 }
 
+// POST /api/systems/mark-fixed
+async function markSystemFixed(req, res) {
+  try {
+    const systemId = (req.body.system_id || '').toUpperCase().trim();
+    const notes = (req.body.notes || 'Issue resolved by administrator').trim();
+
+    if (!systemId) {
+      return res.status(400).json({ success: false, error: 'system_id is required.' });
+    }
+
+    const [result] = await pool.execute(
+      `UPDATE systems SET status = 'working', last_fixed_at = NOW(), last_fixed_notes = ? WHERE system_id = ?`,
+      [notes, systemId]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, error: `System '${systemId}' not found.` });
+    }
+
+    return res.json({
+      success: true,
+      message: `${systemId} marked as fixed and working.`,
+    });
+  } catch (err) {
+    console.error('[Mark Fixed Error]', err);
+    return res.status(500).json({ success: false, error: 'Failed to mark system as fixed.' });
+  }
+}
+
 // Routes
 router.get('/list', requireAuth(), listSystems);
 router.get('/list.php', requireAuth(), listSystems);
@@ -349,6 +380,8 @@ router.post('/update', requireAuth('admin'), updateSystem);
 router.post('/update.php', requireAuth('admin'), updateSystem);
 router.put('/update', requireAuth('admin'), updateSystem);
 router.put('/update.php', requireAuth('admin'), updateSystem);
+
+router.post('/mark-fixed', requireAuth('admin'), markSystemFixed);
 
 router.get('/details', requireAuth(), getSystemDetails);
 router.get('/details.php', requireAuth(), getSystemDetails);
