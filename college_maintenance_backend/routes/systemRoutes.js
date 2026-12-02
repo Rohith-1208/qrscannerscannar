@@ -359,6 +359,14 @@ async function markSystemFixed(req, res) {
       return res.status(404).json({ success: false, error: `System '${systemId}' not found.` });
     }
 
+    await pool.execute(
+      `UPDATE maintenance_reports
+       SET overall_status = 'Issue Fixed',
+           remarks = CONCAT(IFNULL(remarks, ''), IF(remarks IS NULL OR remarks = '', '', ' | '), 'Fixed: ', ?)
+       WHERE system_id = ? AND overall_status NOT IN ('No issues reported', 'Issue Fixed')`,
+      [notes, systemId]
+    );
+
     return res.json({
       success: true,
       message: `${systemId} marked as fixed and working.`,

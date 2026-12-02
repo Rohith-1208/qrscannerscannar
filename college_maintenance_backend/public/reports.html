@@ -170,11 +170,13 @@
           <td>
             ${r.overall_status === 'No issues reported'
               ? '<span class="badge badge-working">No Issues</span>'
+              : r.overall_status === 'Issue Fixed'
+              ? '<span class="badge badge-working">Issue Fixed ✓</span>'
               : '<span class="badge badge-issues">Issues Identified</span>'}
           </td>
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              ${r.overall_status !== 'No issues reported' ? `<button class="btn btn-sm" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; font-weight: 600; border-radius: 6px;" onclick="markSystemFixedFromReport('${r.system_id}')">Issue Fixed ✓</button>` : ''}
+              ${r.overall_status !== 'No issues reported' && r.overall_status !== 'Issue Fixed' ? `<button class="btn btn-sm" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; font-weight: 600; border-radius: 6px;" onclick="markSystemFixedFromReport('${r.system_id}')">Issue Fixed ✓</button>` : ''}
               <button class="btn btn-secondary btn-sm" onclick="inspectReport('${r.report_id}')">
                 Inspect &rarr;
               </button>
