@@ -44,15 +44,28 @@
               <select id="filterDepartment" class="select-input">
                 <option value="">All Departments</option>
               </select>
-              <select id="filterStatus" class="select-input">
-                <option value="">All Statuses</option>
-                <option value="No issues reported">No issues reported</option>
-                <option value="Issues identified">Issues identified</option>
+              <select id="filterType" class="select-input">
+                <option value="">All Equipment Types</option>
+                <option value="Desktop Computer">Desktop Computer</option>
+                <option value="Air Conditioner (AC)">Air Conditioner (AC)</option>
+                <option value="CPU Tower">CPU Tower</option>
+                <option value="Monitor">Monitor</option>
+                <option value="Keyboard & Mouse">Keyboard & Mouse</option>
+                <option value="Printer / Scanner">Printer / Scanner</option>
+                <option value="Projector">Projector</option>
+                <option value="Network Switch / Router">Network Switch / Router</option>
               </select>
+              <select id="filterStatus" class="select-input">
+                <option value="">All (Issued &amp; Not Issued)</option>
+                <option value="Issues identified">Issued (Issues Identified)</option>
+                <option value="No issues reported">Not Issued (No Issues)</option>
+              </select>
+              <input type="month" id="filterMonth" class="date-input" title="Monthly Filter">
               <input type="date" id="filterFromDate" class="date-input" title="From Date">
               <input type="date" id="filterToDate" class="date-input" title="To Date">
               <button class="btn btn-secondary btn-sm" onclick="applyFilters()">Filter</button>
               <button class="btn btn-secondary btn-sm" onclick="clearFilters()">Reset</button>
+              <button class="btn btn-sm" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; font-weight: 600;" onclick="downloadReportsExcel()">📥 Download Excel</button>
             </div>
           </div>
         </div>
@@ -168,32 +181,80 @@
       `).join('');
     }
 
-    function applyFilters() {
+    function getFilteredReports() {
       const sys = document.getElementById('filterSystemId').value.toLowerCase().trim();
       const dept = document.getElementById('filterDepartment').value;
+      const type = document.getElementById('filterType').value;
       const status = document.getElementById('filterStatus').value;
+      const month = document.getElementById('filterMonth').value;
       const from = document.getElementById('filterFromDate').value;
       const to = document.getElementById('filterToDate').value;
 
-      const filtered = allReports.filter(r => {
-        const matchSys = !sys || r.system_id.toLowerCase().includes(sys) || r.equipment_name.toLowerCase().includes(sys);
+      return allReports.filter(r => {
+        const matchSys = !sys || (r.system_id || '').toLowerCase().includes(sys) || (r.equipment_name || '').toLowerCase().includes(sys);
         const matchDept = !dept || r.department === dept;
+        const matchType = !type || r.equipment_type === type;
         const matchStatus = !status || r.overall_status === status;
+        const matchMonth = !month || (r.maintenance_date || '').startsWith(month);
         const matchFrom = !from || r.maintenance_date >= from;
         const matchTo = !to || r.maintenance_date <= to;
-        return matchSys && matchDept && matchStatus && matchFrom && matchTo;
+        return matchSys && matchDept && matchType && matchStatus && matchMonth && matchFrom && matchTo;
       });
+    }
 
-      renderReportsTable(filtered);
+    function applyFilters() {
+      renderReportsTable(getFilteredReports());
     }
 
     function clearFilters() {
       document.getElementById('filterSystemId').value = '';
       document.getElementById('filterDepartment').value = '';
+      document.getElementById('filterType').value = '';
       document.getElementById('filterStatus').value = '';
+      document.getElementById('filterMonth').value = '';
       document.getElementById('filterFromDate').value = '';
       document.getElementById('filterToDate').value = '';
       renderReportsTable(allReports);
+    }
+
+    function downloadReportsExcel() {
+      const rows = getFilteredReports();
+      if (rows.length === 0) {
+        alert('No reports match the current filters to download.');
+        return;
+      }
+
+      const headers = ['Report ID', 'System ID', 'Equipment Name', 'Equipment Type', 'Department', 'Room', 'Staff Member', 'Date', 'Time', 'Status', 'Remarks'];
+      const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+      const csvLines = [
+        headers.map(csvEscape).join(','),
+        ...rows.map(r => [
+          r.report_id,
+          r.system_id,
+          r.equipment_name,
+          r.equipment_type || '',
+          r.department,
+          r.room_number,
+          r.agent_name,
+          r.maintenance_date,
+          r.maintenance_time,
+          r.overall_status,
+          r.remarks || ''
+        ].map(csvEscape).join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const monthVal = document.getElementById('filterMonth').value || 'all';
+      const typeVal = (document.getElementById('filterType').value || 'all-types').replace(/[^a-z0-9]/gi, '_');
+      a.href = url;
+      a.download = `maintenance_reports_${typeVal}_${monthVal}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     }
 
     async function inspectReport(reportId) {
