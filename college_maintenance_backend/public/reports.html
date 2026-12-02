@@ -173,9 +173,12 @@
               : '<span class="badge badge-issues">Issues Identified</span>'}
           </td>
           <td>
-            <button class="btn btn-secondary btn-sm" onclick="inspectReport('${r.report_id}')">
-              Inspect &rarr;
-            </button>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              ${r.overall_status !== 'No issues reported' ? `<button class="btn btn-sm" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; font-weight: 600; border-radius: 6px;" onclick="markSystemFixedFromReport('${r.system_id}')">Issue Fixed ✓</button>` : ''}
+              <button class="btn btn-secondary btn-sm" onclick="inspectReport('${r.report_id}')">
+                Inspect &rarr;
+              </button>
+            </div>
           </td>
         </tr>
       `).join('');
@@ -255,6 +258,23 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    async function markSystemFixedFromReport(systemId) {
+      const notes = prompt(`Mark ${systemId} as Issue Fixed?\nOptional resolution note:`, 'Issue resolved and verified');
+      if (notes === null) return;
+
+      const res = await authFetch('/api/systems/mark-fixed', {
+        method: 'POST',
+        body: JSON.stringify({ system_id: systemId, notes })
+      });
+
+      if (res && res.success) {
+        alert(res.message || `${systemId} marked as fixed!`);
+        loadReports();
+      } else {
+        alert(res?.error || 'Failed to update system status.');
+      }
     }
 
     async function inspectReport(reportId) {
