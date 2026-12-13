@@ -35,3 +35,7 @@ college_maintenance_backend/public/*.apk
 # Environment variables (sensitive)
 .env
 .env.*
+
+# Environment variables (sensitive)
+.env
+.env.*
