@@ -362,7 +362,7 @@ async function markSystemFixed(req, res) {
     await pool.execute(
       `UPDATE maintenance_reports
        SET overall_status = 'Issue Fixed',
-           remarks = CONCAT(IFNULL(remarks, ''), IF(remarks IS NULL OR remarks = '', '', ' | '), 'Fixed: ', ?)
+           notes = CONCAT(IFNULL(notes, ''), IF(notes IS NULL OR notes = '', '', ' | '), 'Fixed: ', ?)
        WHERE system_id = ? AND overall_status NOT IN ('No issues reported', 'Issue Fixed')`,
       [notes, systemId]
     );
