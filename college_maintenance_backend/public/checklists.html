@@ -75,7 +75,13 @@
             Customize which inspection questions service managers and technicians answer when scanning each machine.
           </p>
         </div>
-        <div style="display: flex; gap: 10px;">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-secondary" onclick="downloadSampleQuestionsCsv()">
+            📥 Sample CSV
+          </button>
+          <button class="btn btn-secondary" onclick="openModal('bulkQuestionsModal')">
+            📤 Bulk Upload Questions
+          </button>
           <button class="btn btn-secondary" onclick="openModal('createTemplateModal')">
             + New Category
           </button>
@@ -137,6 +143,35 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <!-- MODAL: Bulk Upload Questions CSV -->
+  <div id="bulkQuestionsModal" class="modal-overlay">
+    <div class="modal-card" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3>Bulk Upload Inspection Questions (CSV)</h3>
+        <button class="modal-close" onclick="closeModal('bulkQuestionsModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: #475569; margin-bottom: 12px;">
+          Upload a <b>.csv</b> file with columns: <code>equipment_type, question_text, is_required</code>
+          <br><small style="color: #64748b;">(New categories like <b>Fridge</b> are created automatically if they don't exist yet!)</small>
+        </p>
+        <div style="margin-bottom: 16px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="downloadSampleQuestionsCsv()">
+            📥 Download Sample Questions CSV
+          </button>
+        </div>
+        <div class="form-group">
+          <label for="bulkQuestionsFile">Select CSV File</label>
+          <input type="file" id="bulkQuestionsFile" accept=".csv" class="form-control">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('bulkQuestionsModal')">Cancel</button>
+        <button type="button" id="bulkQuestionsBtn" class="btn btn-primary" onclick="handleBulkUploadQuestions()">Upload Questions</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: Add Question -->
@@ -205,6 +240,90 @@
   </div>
 
   <script>
+    function downloadSampleQuestionsCsv() {
+      const headers = ['equipment_type', 'question_text', 'is_required'];
+      const sampleRows = [
+        ['Fridge', 'Is the fridge cooling properly at the required temperature?', '1'],
+        ['Fridge', 'Are the door rubber seals intact and closing tightly?', '1'],
+        ['Fridge', 'Is the compressor running smoothly without unusual noise?', '1'],
+        ['Desktop Computer', 'Is the UPS battery backup functioning properly?', '1']
+      ];
+      const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [headers.map(csvEscape).join(','), ...sampleRows.map(r => r.map(csvEscape).join(','))].join('\r\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sample_checklist_questions.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    async function handleBulkUploadQuestions() {
+      const fileInput = document.getElementById('bulkQuestionsFile');
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert('Please select a .csv file first.');
+        return;
+      }
+
+      const btn = document.getElementById('bulkQuestionsBtn');
+      btn.disabled = true;
+      btn.innerText = 'Uploading...';
+
+      try {
+        const text = await fileInput.files[0].text();
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+        if (lines.length < 2) {
+          alert('CSV file must have a header row and at least one question.');
+          return;
+        }
+
+        const parseCsvLine = (line) => {
+          const result = [];
+          let cur = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') { inQuotes = !inQuotes; }
+            else if (ch === ',' && !inQuotes) { result.push(cur.trim()); cur = ''; }
+            else { cur += ch; }
+          }
+          result.push(cur.trim());
+          return result;
+        };
+
+        const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().trim());
+        const questions = lines.slice(1).map(line => {
+          const cols = parseCsvLine(line);
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = cols[idx] || ''; });
+          return obj;
+        });
+
+        const res = await authFetch('/api/checklist/bulk-questions', {
+          method: 'POST',
+          body: JSON.stringify({ questions })
+        });
+
+        if (res && res.success) {
+          closeModal('bulkQuestionsModal');
+          fileInput.value = '';
+          alert(res.message || 'Questions uploaded successfully!');
+          loadTemplates();
+        } else {
+          alert(res?.error || 'Bulk upload failed.');
+        }
+      } catch (err) {
+        alert('Error reading CSV: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Upload Questions';
+      }
+    }
+
     if (typeof renderSidebar === 'function') {
       renderSidebar('checklists');
     }

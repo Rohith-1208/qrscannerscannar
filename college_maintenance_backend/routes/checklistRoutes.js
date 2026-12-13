@@ -196,12 +196,80 @@ async function deleteQuestion(req, res) {
   }
 }
 
+// POST /api/checklist/bulk-questions - Bulk add questions (auto-creating categories if needed)
+async function bulkAddQuestions(req, res) {
+  const items = Array.isArray(req.body.questions) ? req.body.questions : [];
+  if (items.length === 0) {
+    return res.status(400).json({ success: false, error: 'No questions provided.' });
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    let addedCount = 0;
+    const templateCache = {};
+
+    for (const item of items) {
+      const equipmentType = (item.equipment_type || '').trim();
+      const questionText = (item.question_text || '').trim();
+      const isRequired = String(item.is_required ?? '1').trim().toLowerCase();
+      const reqVal = (isRequired === '0' || isRequired === 'false' || isRequired === 'no' || isRequired === 'optional') ? 0 : 1;
+
+      if (!equipmentType || !questionText) continue;
+
+      if (!templateCache[equipmentType]) {
+        const [existing] = await connection.execute(
+          `SELECT template_id FROM checklist_templates WHERE equipment_type = ? LIMIT 1`,
+          [equipmentType]
+        );
+        if (existing.length > 0) {
+          templateCache[equipmentType] = existing[0].template_id;
+        } else {
+          const [ins] = await connection.execute(
+            `INSERT INTO checklist_templates (equipment_type, template_name) VALUES (?, ?)`,
+            [equipmentType, `${equipmentType} Inspection Checklist`]
+          );
+          templateCache[equipmentType] = ins.insertId;
+        }
+      }
+
+      const templateId = templateCache[equipmentType];
+      const [maxRow] = await connection.execute(
+        `SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM checklist_questions WHERE template_id = ?`,
+        [templateId]
+      );
+      const nextOrder = (maxRow[0].max_order || 0) + 1;
+
+      await connection.execute(
+        `INSERT INTO checklist_questions (template_id, question_text, is_required, sort_order) VALUES (?, ?, ?, ?)`,
+        [templateId, questionText, reqVal, nextOrder]
+      );
+      addedCount++;
+    }
+
+    await connection.commit();
+    return res.json({
+      success: true,
+      message: `Successfully uploaded ${addedCount} inspection question(s)!`,
+      added_count: addedCount,
+    });
+  } catch (err) {
+    await connection.rollback();
+    console.error('[Bulk Questions Error]', err);
+    return res.status(500).json({ success: false, error: 'Bulk question upload failed: ' + err.message });
+  } finally {
+    connection.release();
+  }
+}
+
 // Routes - Admin only for modifications, Agent/Admin for reads
 router.get('/templates', requireAuth(), getTemplates);
 router.post('/templates', requireAuth('admin'), createTemplate);
 
 router.get('/questions', requireAuth(), getQuestions);
 router.post('/questions', requireAuth('admin'), addQuestion);
+router.post('/bulk-questions', requireAuth('admin'), bulkAddQuestions);
 router.put('/questions/:id', requireAuth('admin'), updateQuestion);
 router.delete('/questions/:id', requireAuth('admin'), deleteQuestion);
 
