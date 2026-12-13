@@ -391,7 +391,31 @@
     let allSystems = [];
     let currentViewingSystemId = null;
 
+    async function loadEquipmentCategories() {
+      const res = await authFetch('/api/checklist/templates');
+      if (!res || !res.success || !Array.isArray(res.templates)) return;
+      const types = res.templates.map(t => t.equipment_type);
+
+      const filterEl = document.getElementById('typeFilter');
+      if (filterEl) {
+        const cur = filterEl.value;
+        filterEl.innerHTML = '<option value="">All Categories</option>' +
+          types.map(t => `<option value="${t}">${t}</option>`).join('');
+        filterEl.value = cur;
+      }
+
+      ['regEquipmentType', 'editEquipmentType'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          const cur = el.value;
+          el.innerHTML = types.map(t => `<option value="${t}">${t}</option>`).join('');
+          if (cur && types.includes(cur)) el.value = cur;
+        }
+      });
+    }
+
     async function loadSystems() {
+      loadEquipmentCategories();
       const res = await authFetch('/api/systems/list');
       if (!res || !res.success) return;
       allSystems = res.systems || [];

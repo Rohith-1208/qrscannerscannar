@@ -128,7 +128,20 @@
 
     let allReports = [];
 
+    async function loadReportCategories() {
+      const res = await authFetch('/api/checklist/templates');
+      if (!res || !res.success || !Array.isArray(res.templates)) return;
+      const filterEl = document.getElementById('filterType');
+      if (filterEl) {
+        const cur = filterEl.value;
+        filterEl.innerHTML = '<option value="">All Equipment Types</option>' +
+          res.templates.map(t => `<option value="${t.equipment_type}">${t.equipment_type}</option>`).join('');
+        filterEl.value = cur;
+      }
+    }
+
     async function loadReports() {
+      loadReportCategories();
       const res = await authFetch('/api/maintenance/all-reports');
       if (!res || !res.success) return;
       allReports = res.reports || [];
