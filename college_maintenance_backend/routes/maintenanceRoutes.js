@@ -554,6 +554,9 @@ async function getAllReports(req, res) {
         r.maintenance_time,
         r.overall_status,
         r.notes,
+        (SELECT GROUP_CONCAT(CONCAT(ma.question_text, ' (NO', IF(ma.issue_description IS NOT NULL AND ma.issue_description != '', CONCAT(': ', ma.issue_description), ''), ')') SEPARATOR ' | ')
+         FROM maintenance_answers ma
+         WHERE ma.report_id = r.report_id AND UPPER(ma.answer) = 'NO') AS failed_items,
         v.verification_status,
         v.calculated_distance,
         v.gps_accuracy,

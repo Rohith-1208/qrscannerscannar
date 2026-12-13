@@ -243,7 +243,7 @@
         return;
       }
 
-      const headers = ['Report ID', 'System ID', 'Equipment Name', 'Equipment Type', 'Department', 'Room', 'Staff Member', 'Date', 'Time', 'Status', 'Notes'];
+      const headers = ['Report ID', 'System ID', 'Equipment Name', 'Equipment Type', 'Department', 'Room', 'Staff Member', 'Date', 'Time', 'Status', 'Failed Checklist Items', 'Notes'];
       const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
       const csvLines = [
@@ -259,6 +259,7 @@
           (r.maintenance_date || '').toString().split('T')[0],
           r.maintenance_time,
           r.overall_status,
+          r.failed_items || 'None',
           r.notes || r.remarks || ''
         ].map(csvEscape).join(','))
       ];
