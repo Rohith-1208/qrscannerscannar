@@ -553,6 +553,7 @@ async function getAllReports(req, res) {
         r.maintenance_date,
         r.maintenance_time,
         r.overall_status,
+        r.notes,
         v.verification_status,
         v.calculated_distance,
         v.gps_accuracy,
