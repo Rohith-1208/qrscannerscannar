@@ -56,8 +56,9 @@
                 <option value="Network Switch / Router">Network Switch / Router</option>
               </select>
               <select id="filterStatus" class="select-input">
-                <option value="">All (Issued &amp; Not Issued)</option>
-                <option value="Issues identified">Issued (Issues Identified)</option>
+                <option value="">All (Issued, Fixed &amp; Not Issued)</option>
+                <option value="Issues identified">Issues Identified</option>
+                <option value="Issue Fixed">Issue Fixed</option>
                 <option value="No issues reported">Not Issued (No Issues)</option>
               </select>
               <input type="month" id="filterMonth" class="date-input" title="Monthly Filter">
@@ -268,7 +269,7 @@
                   <td>${esc(r.department)}</td>
                   <td>${esc(r.room_number)}</td>
                   <td>${esc(r.agent_name)}</td>
-                  <td>${esc(r.maintenance_date)}</td>
+                  <td>${esc((r.maintenance_date || '').toString().split('T')[0])}</td>
                   <td>${esc(r.maintenance_time)}</td>
                   <td>${esc(r.overall_status)}</td>
                   <td>${esc(r.notes || r.remarks || '')}</td>
