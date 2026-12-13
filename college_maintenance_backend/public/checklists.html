@@ -115,9 +115,17 @@
                 Questions presented on the mobile app upon scanning this equipment.
               </p>
             </div>
-            <button class="btn btn-primary btn-sm" onclick="openAddQuestionModal()">
-              + Add Question to this Category
-            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn btn-secondary btn-sm" onclick="downloadSampleQuestionsCsv(true)">
+                📥 Sample CSV
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="openCategoryBulkModal()">
+                📤 Bulk Upload
+              </button>
+              <button class="btn btn-primary btn-sm" onclick="openAddQuestionModal()">
+                + Add Question to this Category
+              </button>
+            </div>
           </div>
           <div class="card-body" style="padding: 0;">
             <div class="table-responsive">
@@ -240,21 +248,36 @@
   </div>
 
   <script>
-    function downloadSampleQuestionsCsv() {
-      const headers = ['equipment_type', 'question_text', 'is_required'];
-      const sampleRows = [
-        ['Fridge', 'Is the fridge cooling properly at the required temperature?', '1'],
-        ['Fridge', 'Are the door rubber seals intact and closing tightly?', '1'],
-        ['Fridge', 'Is the compressor running smoothly without unusual noise?', '1'],
-        ['Desktop Computer', 'Is the UPS battery backup functioning properly?', '1']
-      ];
+    let bulkTargetCategory = '';
+
+    function openCategoryBulkModal() {
+      if (!currentTemplate) return;
+      bulkTargetCategory = currentTemplate.equipment_type;
+      openModal('bulkQuestionsModal');
+    }
+
+    function downloadSampleQuestionsCsv(forCurrentCategory = false) {
+      const cat = (forCurrentCategory && currentTemplate) ? currentTemplate.equipment_type : null;
+      const headers = cat ? ['question_text', 'is_required'] : ['equipment_type', 'question_text', 'is_required'];
+      const sampleRows = cat
+        ? [
+            [`Is the ${cat} powering ON and operating normally?`, '1'],
+            [`Are all cables, plugs, and connections for the ${cat} secure?`, '1'],
+            [`Is the ${cat} clean and free of physical damage?`, '1']
+          ]
+        : [
+            ['Fridge', 'Is the fridge cooling properly at the required temperature?', '1'],
+            ['Fridge', 'Are the door rubber seals intact and closing tightly?', '1'],
+            ['Fridge', 'Is the compressor running smoothly without unusual noise?', '1'],
+            ['Desktop Computer', 'Is the UPS battery backup functioning properly?', '1']
+          ];
       const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const csv = [headers.map(csvEscape).join(','), ...sampleRows.map(r => r.map(csvEscape).join(','))].join('\r\n');
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'sample_checklist_questions.csv';
+      a.download = cat ? `sample_${cat.replace(/[^a-z0-9]/gi, '_')}_questions.csv` : 'sample_checklist_questions.csv';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -300,6 +323,9 @@
           const cols = parseCsvLine(line);
           const obj = {};
           headers.forEach((h, idx) => { obj[h] = cols[idx] || ''; });
+          if (!obj.equipment_type && bulkTargetCategory) {
+            obj.equipment_type = bulkTargetCategory;
+          }
           return obj;
         });
 
