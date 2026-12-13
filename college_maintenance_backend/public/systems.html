@@ -30,7 +30,13 @@
         <div>
           <h1>College Equipment & Secure QR Codes</h1>
         </div>
-        <div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-secondary" onclick="downloadSampleSystemsCsv()">
+            📥 Sample CSV
+          </button>
+          <button class="btn btn-secondary" onclick="openModal('bulkUploadModal')">
+            📤 Bulk Upload CSV
+          </button>
           <button class="btn btn-primary" onclick="openModal('registerSystemModal')">
             + Register New Equipment
           </button>
@@ -98,6 +104,36 @@
   </div>
 
   <!-- MODAL: Register Equipment -->
+  <!-- MODAL: Bulk Upload Equipment CSV -->
+  <div id="bulkUploadModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 580px;">
+      <div class="modal-header">
+        <h3>Bulk Upload Equipment (CSV / Excel)</h3>
+        <button class="modal-close" onclick="closeModal('bulkUploadModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: #475569; margin-bottom: 12px;">
+          Upload a <b>.csv</b> file with columns:
+          <code>system_id, equipment_name, equipment_type, department, building, room_number, floor_number, latitude, longitude, altitude, allowed_radius, altitude_tolerance</code>
+          <br><small style="color: #64748b;">(Leave <code>system_id</code> blank to auto-generate SYS-011, SYS-012, etc.)</small>
+        </p>
+        <div style="margin-bottom: 16px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="downloadSampleSystemsCsv()">
+            📥 Download Sample CSV Template
+          </button>
+        </div>
+        <div class="form-group">
+          <label for="bulkCsvFile">Select CSV File</label>
+          <input type="file" id="bulkCsvFile" accept=".csv" class="form-control">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('bulkUploadModal')">Cancel</button>
+        <button type="button" id="bulkUploadBtn" class="btn btn-primary" onclick="handleBulkUploadCsv()">Upload &amp; Generate QRs</button>
+      </div>
+    </div>
+  </div>
+
   <div id="registerSystemModal" class="modal-overlay">
     <div class="modal-content">
       <div class="modal-header">
@@ -427,7 +463,7 @@
             </td>
             <td>
               <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                ${s.status === 'issue_identified' ? `<button class="btn btn-sm" style="background: #10b981; color: #fff; border: none;" onclick='markSystemFixed("${s.system_id}")'>Mark Fixed ✅</button>` : ''}
+                ${s.status === 'issue_identified' ? `<button class="btn btn-sm" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; font-weight: 600; border-radius: 6px; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);" onclick='markSystemFixed("${s.system_id}")'>Issue Fixed ✓</button>` : ''}
                 <button class="btn btn-primary btn-sm" onclick='openEditModal("${s.system_id}")'>
                   Edit ✏️
                 </button>
@@ -466,8 +502,92 @@
       renderSystemsTable(allSystems);
     }
 
+    function downloadSampleSystemsCsv() {
+      const headers = ['system_id', 'equipment_name', 'equipment_type', 'department', 'building', 'room_number', 'floor_number', 'latitude', 'longitude', 'altitude', 'allowed_radius', 'altitude_tolerance'];
+      const sampleRows = [
+        ['', 'Lab 102 Desktop PC', 'Desktop Computer', 'Computer Science & Engineering', 'Tech Block A', 'Lab 102', '1st Floor', '13.119135', '80.135516', '15.0', '50', '5'],
+        ['', 'Seminar Hall Split AC 01', 'Air Conditioner (AC)', 'Electronics & Communication', 'Main Block', 'Hall 201', '2nd Floor', '13.119200', '80.135600', '19.0', '50', '5'],
+        ['', 'Office LaserJet Printer', 'Printer / Scanner', 'Administration', 'Admin Block', 'Room 105', 'Ground Floor', '13.119100', '80.135450', '12.0', '50', '5'],
+        ['', 'Smart Classroom Projector', 'Projector', 'Mechanical Engineering', 'Block B', 'Room 304', '3rd Floor', '13.119250', '80.135700', '23.0', '50', '5']
+      ];
+      const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [headers.map(csvEscape).join(','), ...sampleRows.map(r => r.map(csvEscape).join(','))].join('\r\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sample_bulk_equipment.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    async function handleBulkUploadCsv() {
+      const fileInput = document.getElementById('bulkCsvFile');
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert('Please select a .csv file first.');
+        return;
+      }
+
+      const btn = document.getElementById('bulkUploadBtn');
+      btn.disabled = true;
+      btn.innerText = 'Uploading...';
+
+      try {
+        const text = await fileInput.files[0].text();
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+        if (lines.length < 2) {
+          alert('CSV file must have a header row and at least one data row.');
+          return;
+        }
+
+        const parseCsvLine = (line) => {
+          const result = [];
+          let cur = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') { inQuotes = !inQuotes; }
+            else if (ch === ',' && !inQuotes) { result.push(cur.trim()); cur = ''; }
+            else { cur += ch; }
+          }
+          result.push(cur.trim());
+          return result;
+        };
+
+        const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().trim());
+        const systems = lines.slice(1).map(line => {
+          const cols = parseCsvLine(line);
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = cols[idx] || ''; });
+          return obj;
+        });
+
+        const res = await authFetch('/api/systems/bulk-create', {
+          method: 'POST',
+          body: JSON.stringify({ systems })
+        });
+
+        if (res && res.success) {
+          closeModal('bulkUploadModal');
+          fileInput.value = '';
+          alert(res.message || 'Bulk upload successful!');
+          loadSystems();
+        } else {
+          alert(res?.error || 'Bulk upload failed.');
+        }
+      } catch (err) {
+        alert('Error reading CSV: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Upload & Generate QRs';
+      }
+    }
+
     async function markSystemFixed(systemId) {
-      const notes = prompt(`Mark ${systemId} as fixed and working?\nOptional resolution note:`, 'Issue resolved and verified');
+      const notes = prompt(`Mark ${systemId} as Issue Fixed?\nOptional resolution note:`, 'Issue resolved and verified');
       if (notes === null) return;
 
       const res = await authFetch('/api/systems/mark-fixed', {

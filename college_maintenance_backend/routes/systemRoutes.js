@@ -340,6 +340,81 @@ async function getSystemDetails(req, res) {
   }
 }
 
+// POST /api/systems/bulk-create
+async function bulkCreateSystems(req, res) {
+  const items = Array.isArray(req.body.systems) ? req.body.systems : [];
+  if (items.length === 0) {
+    return res.status(400).json({ success: false, error: 'No systems provided for bulk upload.' });
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    // Find current max SYS-XXX number for auto-generation
+    const [existing] = await connection.execute(`SELECT system_id FROM systems WHERE system_id LIKE 'SYS-%'`);
+    let maxNum = 0;
+    for (const row of existing) {
+      const m = row.system_id.match(/^SYS-(\d+)$/i);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+
+    let createdCount = 0;
+    for (const item of items) {
+      let systemId = (item.system_id || '').toUpperCase().trim();
+      if (!systemId) {
+        maxNum++;
+        systemId = `SYS-${String(maxNum).padStart(3, '0')}`;
+      }
+
+      const equipmentName = (item.equipment_name || '').trim();
+      const equipmentType = (item.equipment_type || 'Desktop Computer').trim();
+      const department = (item.department || '').trim();
+      const building = (item.building || '').trim();
+      const roomNumber = (item.room_number || '').trim();
+      const floorNumber = (item.floor_number || 'Ground Floor').trim();
+      const latitude = parseFloat(item.latitude);
+      const longitude = parseFloat(item.longitude);
+      const altitude = item.altitude !== undefined && item.altitude !== '' ? parseFloat(item.altitude) : null;
+      const allowedRadius = parseFloat(item.allowed_radius || config.DEFAULT_ALLOWED_RADIUS);
+      const altitudeTolerance = parseFloat(item.altitude_tolerance || 5.0);
+
+      if (!equipmentName || !department || !building || !roomNumber || isNaN(latitude) || isNaN(longitude)) {
+        continue;
+      }
+
+      await connection.execute(
+        `INSERT INTO systems (system_id, equipment_name, equipment_type, department, building, room_number, floor_number, latitude, longitude, altitude, allowed_radius, altitude_tolerance, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'working')`,
+        [systemId, equipmentName, equipmentType, department, building, roomNumber, floorNumber, latitude, longitude, altitude, allowedRadius, altitudeTolerance]
+      );
+
+      const signature = generateQrSignature(systemId, latitude, longitude, allowedRadius, 1);
+      await connection.execute(
+        `INSERT INTO qr_codes (system_id, qr_version, signature, is_active) VALUES (?, 1, ?, 1)`,
+        [systemId, signature]
+      );
+      createdCount++;
+    }
+
+    await connection.commit();
+    return res.json({
+      success: true,
+      message: `Successfully uploaded ${createdCount} equipment item(s) with QR codes!`,
+      created_count: createdCount,
+    });
+  } catch (err) {
+    await connection.rollback();
+    console.error('[Bulk Create Systems Error]', err);
+    return res.status(500).json({ success: false, error: 'Bulk upload failed: ' + err.message });
+  } finally {
+    connection.release();
+  }
+}
+
 // POST /api/systems/mark-fixed
 async function markSystemFixed(req, res) {
   try {
@@ -390,6 +465,7 @@ router.put('/update', requireAuth('admin'), updateSystem);
 router.put('/update.php', requireAuth('admin'), updateSystem);
 
 router.post('/mark-fixed', requireAuth('admin'), markSystemFixed);
+router.post('/bulk-create', requireAuth('admin'), bulkCreateSystems);
 
 router.get('/details', requireAuth(), getSystemDetails);
 router.get('/details.php', requireAuth(), getSystemDetails);
