@@ -243,51 +243,33 @@
         return;
       }
 
-      const esc = (val) => String(val ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-
       const headers = ['Report ID', 'System ID', 'Equipment Name', 'Equipment Type', 'Department', 'Room', 'Staff Member', 'Date', 'Time', 'Status', 'Notes'];
-      const tableHtml = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="UTF-8"></head>
-        <body>
-          <table border="1">
-            <thead>
-              <tr style="background:#1e3a8a;color:#ffffff;font-weight:bold;">
-                ${headers.map(h => `<th>${esc(h)}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map(r => `
-                <tr>
-                  <td>${esc(r.report_id)}</td>
-                  <td>${esc(r.system_id)}</td>
-                  <td>${esc(r.equipment_name)}</td>
-                  <td>${esc(r.equipment_type || '')}</td>
-                  <td>${esc(r.department)}</td>
-                  <td>${esc(r.room_number)}</td>
-                  <td>${esc(r.agent_name)}</td>
-                  <td>${esc((r.maintenance_date || '').toString().split('T')[0])}</td>
-                  <td>${esc(r.maintenance_time)}</td>
-                  <td>${esc(r.overall_status)}</td>
-                  <td>${esc(r.notes || r.remarks || '')}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `;
+      const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
-      const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const csvLines = [
+        headers.map(csvEscape).join(','),
+        ...rows.map(r => [
+          r.report_id,
+          r.system_id,
+          r.equipment_name,
+          r.equipment_type || '',
+          r.department,
+          r.room_number,
+          r.agent_name,
+          (r.maintenance_date || '').toString().split('T')[0],
+          r.maintenance_time,
+          r.overall_status,
+          r.notes || r.remarks || ''
+        ].map(csvEscape).join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const monthVal = document.getElementById('filterMonth').value || 'all';
       const typeVal = (document.getElementById('filterType').value || 'all-types').replace(/[^a-z0-9]/gi, '_');
       a.href = url;
-      a.download = `maintenance_reports_${typeVal}_${monthVal}.xls`;
+      a.download = `maintenance_reports_${typeVal}_${monthVal}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
