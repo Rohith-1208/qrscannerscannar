@@ -37,7 +37,7 @@ class StorageService {
   }
 
   static String getServerUrl() {
-    return AppConstants.defaultBaseUrl;
+    return _prefs?.getString(AppConstants.keyServerUrl) ?? AppConstants.defaultBaseUrl;
   }
 
   static Future<bool> setServerUrl(String url) async {

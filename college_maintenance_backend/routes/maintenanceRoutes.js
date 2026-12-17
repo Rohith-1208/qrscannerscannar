@@ -434,7 +434,7 @@ async function getAgentReports(req, res) {
         s.equipment_type,
         s.department,
         s.room_number,
-        r.maintenance_date,
+        DATE_FORMAT(r.maintenance_date, '%Y-%m-%d') AS maintenance_date,
         r.maintenance_time,
         r.overall_status,
         r.created_at,
@@ -550,12 +550,13 @@ async function getAllReports(req, res) {
         s.room_number,
         r.agent_id,
         a.name AS agent_name,
-        r.maintenance_date,
+        DATE_FORMAT(r.maintenance_date, '%Y-%m-%d') AS maintenance_date,
         r.maintenance_time,
         r.overall_status,
         r.notes,
-        (SELECT GROUP_CONCAT(CONCAT(ma.question_text, ' (NO', IF(ma.issue_description IS NOT NULL AND ma.issue_description != '', CONCAT(': ', ma.issue_description), ''), ')') SEPARATOR ' | ')
+        (SELECT GROUP_CONCAT(CONCAT(cq.question_text, ' (NO', IF(ma.issue_description IS NOT NULL AND ma.issue_description != '', CONCAT(': ', ma.issue_description), ''), ')') SEPARATOR ' | ')
          FROM maintenance_answers ma
+         JOIN checklist_questions cq ON ma.question_id = cq.question_id
          WHERE ma.report_id = r.report_id AND UPPER(ma.answer) = 'NO') AS failed_items,
         v.verification_status,
         v.calculated_distance,
