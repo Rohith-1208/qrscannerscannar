@@ -3,7 +3,7 @@ require('dotenv').config();
 module.exports = {
   APP_NAME: 'College System Maintenance Management',
   APP_VERSION: '1.0.0',
-  PORT: process.env.PORT || 8000,
+  PORT: process.env.PORT || 1789,
   
   // Database Configuration
   DB_HOST: process.env.DB_HOST || '127.0.0.1',
